@@ -1,0 +1,721 @@
+/* Nand2Tetris practice site. Static, no server: answers and progress live in localStorage. */
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const app = $("app");
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- storage ---------- */
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  json(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  keys(prefix) { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(prefix)) out.push(k); } } catch (e) {} return out; },
+};
+// ns: "p" practice, "x" current full-exam attempt
+const K = (ns, id, n, what) => `n2t:${ns}:${id}:q${n}:${what}`;
+
+function ask(text, yes, no) {
+  return new Promise(res => {
+    const ov = document.createElement("div"); ov.className = "start"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ov.innerHTML = `<div class="card"><h2 style="font-size:24px">${esc(text)}</h2><div class="go2"><button class="btn go" data-a="1">${esc(yes)}</button><button class="ghost" data-a="0">${esc(no || "ביטול")}</button></div></div>`;
+    ov.addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (!b) return; ov.remove(); res(b.dataset.a === "1"); });
+    document.body.append(ov); ov.querySelector("button").focus();
+  });
+}
+
+/* ---------- data loading ---------- */
+const CAT = window.N2T_CATALOG || [];
+const exams = {};
+window.N2T_ADD = e => { exams[e.id] = e; };
+function loadExam(id) {
+  if (exams[id]) return Promise.resolve(exams[id]);
+  return new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = `data/${id}.js`;
+    s.onload = () => exams[id] ? res(exams[id]) : rej(new Error("missing"));
+    s.onerror = () => rej(new Error("load"));
+    document.head.append(s);
+  });
+}
+const catOf = id => CAT.find(c => c.id === id);
+const moedName = m => m === "אחר" ? "מועד אחר" : `מועד ${m}׳`;
+const examTitle = c => c.moed ? `${c.semLabel || c.semester}, ${moedName(c.moed)}` : (c.semLabel || c.semester);
+
+/* ---------- question helpers ---------- */
+const LANG = { hdl: "HDL", asm: "ASM", vm: "VM", jack: "Jack" };
+const KIND = { code: "קוד", mc: "אמריקאית", multi: "אמריקאית", number: "מספר", text: "תשובה קצרה", blanks: "השלמה", order: "סידור" };
+const badgeOf = q => q.kind === "code" ? LANG[q.lang] : KIND[q.kind] || "";
+const gradable = q => !q.incomplete;
+const norm = s => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[״"׳']/g, "");
+const tight = s => norm(s).replace(/[\s,;]/g, "");
+function isSelfGraded(q) {
+  if (q.kind !== "text") return false;
+  if (q.pattern || q.pool || (q.alt && q.alt.length)) return false;
+  const a = String(q.answer ?? "").trim();
+  return a.length > 24 || a.includes("\n");
+}
+function matchOne(val, ans, alt, pattern) {
+  const v = norm(val);
+  if (!v) return false;
+  if (pattern) { try { if (new RegExp(pattern).test(String(val).trim())) return true; } catch (e) {} }
+  const opts = [ans, ...(alt || [])].filter(x => x !== undefined && x !== null);
+  return opts.some(a => norm(a) === v || tight(a) === tight(v) || (isFinite(+a) && isFinite(+v) && v !== "" && +a === +v));
+}
+function gradeText(q, val) {
+  if (q.pool) {
+    const items = String(val || "").split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+    const pool = q.pool.map(norm);
+    const good = new Set(items.map(norm).filter(x => pool.includes(x)));
+    return Math.min(1, good.size / (q.need || q.pool.length));
+  }
+  return matchOne(val, q.answer, q.alt, q.pattern) ? 1 : 0;
+}
+
+/* ---------- syntax colouring ---------- */
+const KW = {
+  hdl: "CHIP IN OUT PARTS BUILTIN CLOCKED true false",
+  asm: "",
+  vm: "push pop add sub neg eq gt lt and or not label goto if-goto function call return shiftleft shiftright argument local static constant this that pointer temp",
+  jack: "class constructor function method field static var int char boolean void true false null this let do if else while return",
+};
+const kwSets = Object.fromEntries(Object.entries(KW).map(([k, v]) => [k, new Set(v.split(" ").filter(Boolean))]));
+function paint(src, lang) {
+  const kw = kwSets[lang] || new Set();
+  const re = lang === "asm"
+    ? /(\/\/[^\n]*)|(\([A-Za-z_.$:][\w.$:]*\))|(@[\w.$:]+)|\b(JGT|JEQ|JGE|JLT|JNE|JLE|JMP|null)\b|(-?\b\d+\b)/g
+    : /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("[^"\n]*")|\b([A-Za-z_][\w-]*)\b(?=\s*\()|\b([A-Za-z_][\w-]*)\b|(\b\d+\b)/g;
+  let out = "", i = 0;
+  src.replace(re, (m, a, b, c, d, e, at) => {
+    out += esc(src.slice(i, at));
+    let cls = "";
+    if (lang === "asm") cls = a ? "m" : b ? "c" : c ? "p" : d ? "k" : "n";
+    else if (a) cls = "m";
+    else if (b) cls = "n";
+    else if (c) cls = kw.has(c) ? "k" : "c";
+    else if (d) cls = kw.has(d) ? "k" : (lang === "hdl" && /^[a-z]/.test(d) ? "" : "");
+    else cls = "n";
+    out += cls ? `<span class="${cls}">${esc(m)}</span>` : esc(m);
+    i = at + m.length; return m;
+  });
+  return out + esc(src.slice(i));
+}
+
+/* ---------- header ---------- */
+function header(opts = {}) {
+  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "שאלות חוזרות", "recurring"], ["#/tips", "טיפים", "tips"]];
+  return `<header>
+    <a class="brand" href="#/"><span>נאנד</span> לתרגול</a>
+    ${opts.crumb ? `<span class="crumb">${opts.crumb}</span>` : `<nav class="navtop" aria-label="ניווט">${nav.map(([h, t, k]) => `<a href="${h}" ${opts.active === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`}
+    <span class="sp"></span>${opts.right || ""}</header>`;
+}
+
+/* ---------- progress ---------- */
+function examProgress(c) {
+  const qs = c.q.filter(q => !q.incomplete);
+  let sub = 0, ok = 0, pts = 0;
+  for (const q of qs) {
+    const st = store.json(K("p", c.id, q.n, "st"), null);
+    if (st && st.sub) { sub++; if (st.frac >= 1) ok++; pts += (q.points || 0) * (st.frac || 0); }
+  }
+  const hist = store.json(`n2t:hist:${c.id}`, []);
+  return { total: qs.length, sub, ok, pts, hist };
+}
+
+/* ---------- home ---------- */
+let homeFilter = { lec: "all", q: "" };
+function renderHome() {
+  document.title = "נאנד לתרגול";
+  const lecs = [...new Set(CAT.map(c => c.lecturer))];
+  const order = ["יצחק וקנין", "Claude", "אביב יעיש", "מיכאל דורון", "אורי היינמן", "לא ידוע"];
+  lecs.sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+  const lecLabel = l => l === "Claude" ? "מבחנים בסגנון וקנין (Claude)" : l === "לא ידוע" ? "מרצה לא ידוע" : l;
+  app.innerHTML = header({ active: "home" }) + `<div class="page">
+    <div class="hero"><h1>מבחני נאנד לתרגול</h1>
+    <p>מבחני עבר בקורס Nand2Tetris של האוניברסיטה העברית, עם סימולטור שמריץ HDL, אסמבלי, VM ו־Jack בדפדפן. אפשר לתרגל שאלה שאלה או לעשות מבחן מלא עם טיימר. ההתקדמות נשמרת בדפדפן שלך.</p></div>
+    <div class="filters">
+      <div class="chips" role="group" aria-label="סינון לפי מרצה">
+        <button data-lec="all" aria-pressed="${homeFilter.lec === "all"}">הכול</button>
+        ${lecs.map(l => `<button data-lec="${esc(l)}" aria-pressed="${homeFilter.lec === l}">${esc(lecLabel(l))}</button>`).join("")}
+      </div>
+      <input class="search" id="q" type="search" placeholder="חיפוש: שנה, מועד או נושא" value="${esc(homeFilter.q)}" aria-label="חיפוש">
+    </div>
+    <div id="list"></div></div>
+    <div class="foot2">הטסטים, הפתרונות שמסומנים "של Claude" והמבחנים בסגנון וקנין נכתבו על ידי Claude ולא על ידי צוות הקורס. הסימולטור מבוסס על ה־web-ide הרשמי של nand2tetris.</div>`;
+  const draw = () => {
+    const q = norm(homeFilter.q);
+    const list = CAT.filter(c => (homeFilter.lec === "all" || c.lecturer === homeFilter.lec) &&
+      (!q || norm(`${c.semester} ${moedName(c.moed)} ${c.lecturer} ${c.q.map(x => x.topic).join(" ")}`).includes(q)));
+    const groups = {};
+    for (const c of list) (groups[c.lecturer] ||= []).push(c);
+    const keys = Object.keys(groups).sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+    $("list").innerHTML = keys.length ? keys.map(l => `<div class="group"><h2>${esc(lecLabel(l))}</h2><span>${groups[l].length} מבחנים</span></div>
+      <div class="grid">${groups[l].sort((a, b) => b.semester.localeCompare(a.semester) || a.moed.localeCompare(b.moed)).map(card).join("")}</div>`).join("")
+      : `<p class="empty">לא נמצאו מבחנים.</p>`;
+  };
+  const card = c => {
+    const p = examProgress(c), allInc = p.total === 0;
+    const pct = p.total ? Math.round(100 * p.sub / p.total) : 0;
+    const tags = [];
+    if (c.lecturer === "Claude") tags.push(`<span class="mine">נכתב על ידי Claude</span>`);
+    if (c.scanned) tags.push("<span>סרוק</span>");
+    if (allInc) tags.push("<span>דף פתרונות בלבד</span>");
+    else if (c.q.some(q => q.incomplete)) tags.push("<span>חלקי</span>");
+    if (c.q.some(q => q.kind === "code")) tags.push(`<span>${c.q.filter(q => q.kind === "code").length} שאלות קוד</span>`);
+    const last = p.hist.length ? p.hist[p.hist.length - 1] : null;
+    return `<a class="ex" href="#/e/${c.id}">
+      <div class="top"><b>${esc(examTitle(c))}</b><span class="who">${c.q.length} שאלות</span></div>
+      <div class="tags">${tags.join("")}</div>
+      ${allInc ? `<div class="pct"><span>רק התשובות של המרצה, בלי נוסח השאלות</span></div>` : `
+      <div class="bar" title="הוגשו ${p.sub} מתוך ${p.total}"><i class="g" style="width:${100 * p.ok / p.total}%"></i><i class="s" style="width:${100 * (p.sub - p.ok) / p.total}%"></i></div>
+      <div class="pct"><span>הגשת <b>${pct}%</b> · ${p.ok} נכונות</span><span>${last ? `מבחן מלא: ${Math.round(last.score)}` : ""}</span></div>`}
+    </a>`;
+  };
+  draw();
+  app.querySelector(".chips").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    homeFilter.lec = b.dataset.lec;
+    app.querySelectorAll(".chips button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    draw();
+  });
+  $("q").addEventListener("input", e => { homeFilter.q = e.target.value; draw(); });
+}
+
+/* ---------- recurring ---------- */
+const FAM = {
+  "hdl-combinational": "HDL: שערים צירופיים", "hdl-sequential": "HDL: רכיבים סדרתיים", "hdl-alu-cpu": "ALU, CPU ו־CpuMul",
+  "boolean-algebra": "אלגברה בוליאנית", "number-representation": "ייצוג מספרים", "asm": "אסמבלי", "vm-translation": "תרגום VM",
+  "vm-code": "כתיבת קוד VM", "jack-code": "כתיבת Jack", "compiler": "קומפיילר", "os-memory": "מערכת הפעלה וזיכרון", "other": "אחר",
+};
+let recLec = "יצחק וקנין";
+function qStatus(id, q) {
+  const st = store.json(K("p", id, q.n, "st"), null);
+  if (st && st.sub) return st.frac >= 1 ? ["נכונה", "g"] : ["הוגשה", "b"];
+  if (store.get(K("p", id, q.n, "ans")) !== null) return ["בעבודה", "w"];
+  return ["", ""];
+}
+function renderRecurring() {
+  document.title = "שאלות חוזרות · נאנד לתרגול";
+  const lecs = ["יצחק וקנין", "אביב יעיש", "Claude", "לפי נושא"];
+  app.innerHTML = header({ active: "recurring" }) + `<div class="page">
+    <div class="hero"><h1>שאלות חוזרות</h1><p>אותו מספר שאלה בכל המועדים של אותו מרצה, כדי לתרגל סוג שאלה אחד ברצף. "לפי נושא" מקבץ שאלות מכל המבחנים.</p></div>
+    <div class="filters"><div class="chips" role="group" aria-label="בחירת קיבוץ">${lecs.filter(l => l === "לפי נושא" || CAT.some(c => c.lecturer === l)).map(l => `<button data-l="${esc(l)}" aria-pressed="${recLec === l}">${esc(l === "Claude" ? "המבחנים של Claude" : l)}</button>`).join("")}</div></div>
+    <div class="rec" id="rec"></div></div>`;
+  const draw = () => {
+    let rows = [];
+    if (recLec === "לפי נושא") {
+      const by = {};
+      for (const c of CAT) for (const q of c.q) if (!q.incomplete) (by[q.family || "other"] ||= []).push([c, q]);
+      rows = Object.keys(FAM).filter(f => by[f]).map(f => ({ title: FAM[f], sub: `${by[f].length} שאלות`, items: by[f] }));
+    } else {
+      const cs = CAT.filter(c => c.lecturer === recLec).sort((a, b) => b.semester.localeCompare(a.semester) || a.moed.localeCompare(b.moed));
+      const max = Math.max(0, ...cs.map(c => c.q.length));
+      for (let n = 1; n <= max; n++) {
+        const items = cs.map(c => [c, c.q.find(q => q.n === n)]).filter(([, q]) => q && !q.incomplete);
+        if (!items.length) continue;
+        const fams = [...new Set(items.map(([, q]) => FAM[q.family] || ""))].filter(Boolean);
+        const pts = [...new Set(items.map(([, q]) => q.points))];
+        rows.push({ title: `שאלה ${n}`, sub: `${pts.join("/")} נק׳ · ${fams.slice(0, 2).join(", ")}`, items });
+      }
+    }
+    $("rec").innerHTML = rows.map(r => `<div class="recrow"><h3>${esc(r.title)} <small>${esc(r.sub)}</small></h3><ul>${r.items.map(([c, q]) => {
+      const st = qStatus(c.id, q);
+      return `<li><a href="#/e/${c.id}/${q.n}?m=p"><span>${esc(q.topic)}<small>${esc(examTitle(c))}${recLec === "לפי נושא" ? " · " + esc(c.lecturer) : ` · שאלה ${q.n}`}</small></span>${st[0] ? `<span class="st ${st[1]}">${st[0]}</span>` : ""}</a></li>`;
+    }).join("")}</ul></div>`).join("") || `<p class="empty">אין שאלות.</p>`;
+  };
+  draw();
+  app.querySelector(".chips").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return; recLec = b.dataset.l;
+    app.querySelectorAll(".chips button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw();
+  });
+}
+
+/* ---------- tips ---------- */
+function renderTips() {
+  document.title = "טיפים · נאנד לתרגול";
+  const tips = window.N2T_TIPS || [];
+  app.innerHTML = header({ active: "tips" }) + `<div class="page">
+    <div class="hero"><h1>טיפים ולקחים ממבחני עבר</h1><p>דברים שחוזרים במבחנים, וטעויות שסטודנטים עשו בהם. כל טיפ מקושר לשאלות שבהן הוא רלוונטי. נכתב על ידי Claude מתוך המבחנים והפתרונות.</p></div>
+    <div class="tips">${tips.map(t => `<section class="tip"><h3>${esc(t.title)}</h3>${t.html}
+      ${t.refs && t.refs.length ? `<div class="refs">${t.refs.map(r => { const c = catOf(r[0]); return c ? `<a href="#/e/${r[0]}/${r[1]}?m=p">${esc(c.lecturer.split(" ").pop())} ${esc(examTitle(c))}, שאלה ${r[1]}</a>` : ""; }).join("")}</div>` : ""}</section>`).join("")}</div></div>`;
+}
+
+/* ---------- exam page ---------- */
+let S = null; // current exam session state
+let timerId = null;
+function stopTimer() { clearInterval(timerId); timerId = null; }
+
+async function openExam(id, n, params) {
+  let e;
+  try { e = await loadExam(id); } catch (err) { app.innerHTML = header() + `<div class="page"><p class="empty">לא הצלחתי לטעון את המבחן.</p><a class="btn" href="#/">חזרה לרשימה</a></div>`; return; }
+  const c = catOf(id);
+  const allInc = e.questions.every(q => q.incomplete);
+  const att = store.json(`n2t:att:${id}`, null); // running full exam
+  let mode = params.get("m") === "p" ? "practice" : (att && !att.done ? "exam" : (S && S.id === id ? S.mode : "practice"));
+  if (allInc) mode = "read";
+  const fresh = !S || S.id !== id;
+  S = { id, e, c, mode, n: n || (S && S.id === id ? S.n : e.questions[0].n), att };
+  if (!e.questions.find(q => q.n === S.n)) S.n = e.questions[0].n;
+  document.title = `${examTitle(c)} · ${c.lecturer} · נאנד לתרגול`;
+  renderExamShell();
+  if (fresh && !n && !allInc && !(att && !att.done)) showStart();
+  if (att && !att.done && mode === "exam") startTimer();
+}
+
+function ns() { return S.mode === "exam" || S.mode === "review" ? "x" : "p"; }
+function qs() { return S.e.questions; }
+function curQ() { return qs().find(q => q.n === S.n); }
+function stOf(q) { return store.json(K(ns(), S.id, q.n, "st"), null); }
+function statusOf(q) {
+  if (q.incomplete) return ["רק פתרון", ""];
+  const st = stOf(q);
+  if (st && st.sub) {
+    if (S.mode === "exam") return ["הוגשה", "s"];
+    if (st.self === undefined && isSelfGraded(q) && S.mode !== "review") return ["הוגשה", "s"];
+    return st.frac >= 1 ? ["נכונה", "g"] : st.frac > 0 ? [`${Math.round(st.frac * 100)}%`, "b"] : ["שגויה", "b"];
+  }
+  if (store.get(K(ns(), S.id, q.n, "ans")) !== null) return ["בעבודה", "w"];
+  return ["טרם התחלת", ""];
+}
+
+function renderExamShell() {
+  const { c, e } = S;
+  const gq = qs().filter(gradable);
+  const right = S.mode === "read" ? "" : `
+    <button class="allbtn" id="openAll" aria-controls="drawer" aria-expanded="false">כל השאלות <b id="cnt"></b></button>
+    <span id="timer" ${S.mode === "exam" ? "" : "hidden"}></span>
+    ${S.mode === "exam" ? `<button class="finish" id="finish">סיום המבחן</button>` : ""}
+    ${S.mode === "review" ? `<span class="badge">מעבר על המבחן</span><button class="ghost" id="toPractice">חזרה לתרגול</button>` : `<div class="seg" role="group" aria-label="מצב">
+      <button id="mPractice" aria-pressed="${S.mode === "practice"}">תרגול חופשי</button>
+      <button id="mExam" aria-pressed="${S.mode === "exam"}">מבחן מלא</button></div>`}`;
+  app.innerHTML = header({ crumb: `<a href="#/" style="color:inherit">כל המבחנים</a> · ${esc(c.lecturer)} · <b>${esc(examTitle(c))}</b>`, right }) +
+    `<nav class="strip" id="qs" aria-label="שאלות המבחן">${qs().map(q => `<button style="--w:${Math.max(4, q.points || 6)}" data-n="${q.n}" title="${esc(q.topic)}"><b>${q.n}</b><small>${q.points != null ? q.points + " נק׳ · " : ""}${esc(badgeOf(q))}</small></button>`).join("")}</nav>
+    <main id="main"></main>
+    <div class="ovl" id="ovl"></div>
+    <aside class="drawer" id="drawer" aria-label="כל השאלות" aria-hidden="true">
+      <div class="dh"><h2>כל השאלות</h2><button class="x2" id="closeAll" aria-label="סגירה">✕</button></div>
+      <div class="sum"><div><b id="sSub">0</b><span>הוגשו</span></div><div><b id="sOk">0</b><span>נכונות</span></div><div><b id="sLeft">0</b><span>נשארו</span></div></div>
+      <ul class="ql" id="ql"></ul>
+      <p class="legend" id="legend"></p>
+    </aside>`;
+  $("qs").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) go(+b.dataset.n); });
+  if ($("openAll")) { $("openAll").onclick = () => drawer(true); $("closeAll").onclick = () => drawer(false); $("ovl").onclick = () => drawer(false); }
+  $("ql").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) { drawer(false); go(+b.dataset.n); } });
+  if ($("mPractice")) { $("mPractice").onclick = () => showStart("practice"); $("mExam").onclick = () => showStart("exam"); }
+  if ($("finish")) $("finish").onclick = async () => { if (await ask("לסיים את המבחן ולראות ציון?", "סיום המבחן", "המשך לפתור")) finishExam(); };
+  if ($("toPractice")) $("toPractice").onclick = () => { S.mode = "practice"; renderExamShell(); };
+  renderQuestion();
+}
+
+function drawer(on) {
+  renderCounts();
+  $("drawer").classList.toggle("on", on); $("ovl").classList.toggle("on", on);
+  $("drawer").setAttribute("aria-hidden", !on); $("openAll").setAttribute("aria-expanded", on);
+  if (on) $("closeAll").focus();
+}
+function renderCounts() {
+  if (!$("ql")) return;
+  const gq = qs().filter(gradable);
+  const st = qs().map(statusOf);
+  const sub = gq.filter(q => stOf(q)?.sub).length;
+  const ok = gq.filter(q => (stOf(q)?.frac || 0) >= 1 && stOf(q)?.sub).length;
+  $("ql").innerHTML = qs().map((q, i) => `<li class="${q.n === S.n ? "cur" : ""}"><button data-n="${q.n}"><span class="num">${q.n}</span><span class="nm">${esc(q.topic)}<small>${q.points != null ? q.points + " נקודות · " : ""}${esc(badgeOf(q))}</small></span>${st[i][0] ? `<span class="st ${st[i][1]}">${st[i][0]}</span>` : ""}</button></li>`).join("");
+  $("sSub").textContent = sub; $("sOk").textContent = S.mode === "exam" ? "–" : ok; $("sLeft").textContent = gq.length - sub;
+  if ($("cnt")) $("cnt").textContent = `${sub}/${gq.length}`;
+  $("legend").textContent = S.mode === "exam" ? "במצב מבחן רואים רק מה הוגש. הציון יופיע בסוף." : "נכונה = כל הטסטים עברו, או שהתשובה תואמת. התשובות נשמרות בדפדפן שלך.";
+  app.querySelectorAll(".strip button").forEach(b => { b.toggleAttribute("aria-current", +b.dataset.n === S.n); if (+b.dataset.n === S.n) b.setAttribute("aria-current", "true"); });
+}
+
+function go(n) {
+  if (!qs().find(q => q.n === n)) return;
+  S.n = n;
+  history.replaceState(null, "", `#/e/${S.id}/${n}`);
+  renderQuestion();
+  window.scrollTo({ top: 0, behavior: RM ? "auto" : "smooth" });
+}
+
+/* ---------- one question ---------- */
+function promptHtml(q) {
+  let html = q.prompt || "";
+  const figs = q.figures || [];
+  if (figs.length) {
+    const box = document.createElement("div"); box.innerHTML = html;
+    const kids = [...box.children];
+    for (const f of [...figs].reverse()) {
+      const el = document.createElement("div"); el.className = "figure";
+      el.innerHTML = `<img src="${esc(f.src)}" alt="${esc(f.alt || "איור מתוך המבחן")}" loading="lazy">`;
+      const at = f.after === undefined || f.after === null ? null : kids[f.after];
+      if (at) at.after(el); else box.append(el);
+    }
+    html = box.innerHTML;
+  }
+  return html;
+}
+
+function renderQuestion() {
+  const q = curQ();
+  const main = $("main");
+  const idx = qs().indexOf(q);
+  const prev = qs()[idx - 1], next = qs()[idx + 1];
+  const srcLine = [`מתוך ${S.c.lecturer === "Claude" ? "מבחן שכתב Claude בסגנון של יצחק וקנין" : `המבחן של ${S.c.lecturer}`}, ${examTitle(S.c)}.`];
+  if (q.kind === "code") srcLine.push("הטסטים נכתבו על ידי Claude, והתוצאות הצפויות שלהם חושבו מהפתרון המלא.");
+  main.innerHTML = `<section class="sheet">
+      <div class="kicker"><span class="badge">${esc(badgeOf(q))}</span><span>${esc(q.topic)}</span>${q.points != null ? `<span class="pts">${q.points} נקודות</span>` : ""}</div>
+      <h1>שאלה ${q.n}</h1>
+      ${q.incomplete ? `<p class="note warn">בקובץ המקורי יש רק את הפתרון של המרצה לשאלה הזאת, בלי הנוסח המלא שלה.</p>` : ""}
+      <div class="prompt">${promptHtml(q)}</div>
+      ${q.code && q.code.allowed ? `<p class="note">מגבלה בשאלה: ${esc(q.code.allowed)}. הסימולטור לא בודק את זה, רק את הפלט.</p>` : ""}
+      <p class="src">${esc(srcLine.join(" "))}</p>
+    </section>
+    <section class="ide" id="ide"></section>`;
+  const ide = $("ide");
+  if (q.incomplete) { ide.innerHTML = `<div class="sols">${solsHtml(q, true)}</div>`; }
+  else if (q.kind === "code") renderCode(q, ide);
+  else renderAnswer(q, ide);
+  const nav = document.createElement("div"); nav.className = "navq";
+  nav.innerHTML = `${prev ? `<button class="btn" data-n="${prev.n}">→ שאלה ${prev.n}</button>` : "<span></span>"}${next ? `<button class="btn" data-n="${next.n}">שאלה ${next.n} ←</button>` : (S.mode === "exam" ? `<button class="btn go" id="finish2">סיום המבחן</button>` : "<span></span>")}`;
+  nav.addEventListener("click", ev => { const b = ev.target.closest("button[data-n]"); if (b) go(+b.dataset.n); });
+  ide.append(nav);
+  if ($("finish2")) $("finish2").onclick = async () => { if (await ask("לסיים את המבחן ולראות ציון?", "סיום המבחן", "המשך לפתור")) finishExam(); };
+  renderCounts();
+  if (S.mode === "review" || (S.mode === "practice" && stOf(q)?.sub)) showSolutions(q);
+}
+
+function msgBox(el, text, cls, frac) {
+  el.className = cls || ""; el.innerHTML = "";
+  const s = document.createElement("span"); s.textContent = text; el.append(s);
+  if (frac != null) { const b = document.createElement("span"); b.className = "meter"; b.innerHTML = `<i style="width:${Math.round(frac * 100)}%"></i>`; el.append(b); }
+}
+
+function saveState(q, frac, extra = {}) {
+  store.set(K(ns(), S.id, q.n, "st"), JSON.stringify({ sub: true, frac, at: Date.now(), ...extra }));
+  renderCounts();
+}
+
+function afterSubmit(q, frac, okText) {
+  const m = $("msg");
+  if (S.mode === "exam") { msgBox(m, "התשובה נשמרה. הציון יוצג בסוף המבחן.", ""); return; }
+  if (isSelfGraded(q)) { msgBox(m, "התשובה נשמרה. השוו לפתרון ובחרו אם צדקתם.", ""); }
+  else msgBox(m, okText || (frac >= 1 ? "נכון!" : frac > 0 ? `נכון חלקית (${Math.round(frac * 100)}%)` : "לא נכון"), frac >= 1 ? "ok" : "bad", q.kind === "code" ? frac : null);
+  showSolutions(q, true);
+}
+
+/* --- code questions --- */
+function renderCode(q, ide) {
+  const c = q.code, key = K(ns(), S.id, q.n, "ans");
+  const starter = c.starter || "";
+  const ro = S.mode === "review";
+  const vis = c.tests.filter(t => t.visible), hid = c.tests.filter(t => !t.visible);
+  const extraFiles = Object.entries(c.extra || {}).filter(([n]) => n !== "Main" || q.lang !== "jack");
+  ide.innerHTML = `
+    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<button class="ghost" id="reset">איפוס התשובה</button>`}</div>
+    <div class="code"><div class="gut" id="gut" aria-hidden="true">1</div>
+      <div class="wrap"><pre id="hl" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="קוד ${esc(LANG[q.lang])}" ${ro ? "readonly" : ""}></textarea></div></div>
+    ${extraFiles.length ? `<details class="extra-files"><summary>קבצים נוספים שהשאלה נותנת (${extraFiles.map(([n]) => esc(n)).join(", ")})</summary>${extraFiles.map(([n, s]) => `<pre>${paint(s, q.lang)}</pre>`).join("")}</details>` : ""}
+    <div class="act">
+      <button class="btn go" id="run">הרצת טסטים <kbd>Ctrl ↵</kbd></button>
+      ${ro ? "" : `<button class="btn" id="submit">${S.mode === "exam" ? "שמירת התשובה" : "הגשת השאלה"}</button>`}
+      ${S.mode === "exam" || !hid.length ? "" : `<label class="chk"><input type="checkbox" id="more"> גם ${hid.length} טסטים נוספים</label>`}
+    </div>
+    <div id="msg" role="status"></div>
+    <div class="tests" id="res"></div>
+    <div class="sols" id="sols" hidden></div>`;
+  const code = $("code"), hl = $("hl"), gut = $("gut");
+  code.value = store.get(key) ?? starter;
+  const draw = () => { const v = code.value; hl.innerHTML = paint(v, q.lang) + "\n"; gut.textContent = Array.from({ length: v.split("\n").length }, (_, i) => i + 1).join("\n"); };
+  const sync = () => { hl.scrollTop = code.scrollTop; hl.scrollLeft = code.scrollLeft; gut.scrollTop = code.scrollTop; };
+  const save = () => { if (!ro) store.set(key, code.value); };
+  draw();
+  code.addEventListener("input", () => { draw(); sync(); save(); });
+  code.addEventListener("scroll", sync);
+  code.addEventListener("keydown", e => {
+    if (ro) return;
+    if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); code.setRangeText("    ", code.selectionStart, code.selectionEnd, "end"); draw(); save(); }
+    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { const s = code.selectionStart, line = code.value.slice(0, s).split("\n").pop(), ind = line.match(/^\s*/)[0]; e.preventDefault(); code.setRangeText("\n" + ind, s, code.selectionEnd, "end"); draw(); sync(); save(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); $("run").click(); }
+  });
+  if ($("reset")) $("reset").onclick = async () => { if (code.value !== starter && !(await ask("למחוק את התשובה ולחזור לשלד?", "מחיקה"))) return; code.value = starter; draw(); store.del(key); $("res").innerHTML = ""; msgBox($("msg"), ""); };
+  $("run").onclick = () => runTests(q, code.value, $("more") && $("more").checked ? c.tests : vis);
+  if ($("submit")) $("submit").onclick = async () => {
+    const out = await runTests(q, code.value, S.mode === "exam" ? vis : c.tests, true);
+    if (!out) { if (S.mode === "exam") { const r2 = await runTests(q, code.value, c.tests, false, true); saveState(q, 0); msgBox($("msg"), "התשובה נשמרה, אבל הקוד לא עבר קומפילציה.", "bad"); } else { saveState(q, 0); showSolutions(q, true); } return; }
+    let frac;
+    if (S.mode === "exam") { const all = await runTests(q, code.value, c.tests, false, true); frac = all ? all.filter(x => x).length / c.tests.length : 0; $("res").innerHTML = ""; }
+    else frac = out.filter(x => x).length / out.length;
+    saveState(q, frac, { n: c.tests.length });
+    afterSubmit(q, frac, frac >= 1 ? `כל ${c.tests.length} הטסטים עברו` : `${Math.round(frac * c.tests.length)} מתוך ${c.tests.length} טסטים עברו`);
+  };
+}
+
+function cmpOut(log, t) {
+  const c = N2T.compareOut(log, t.cmp || "");
+  if (c.pass || t.nonzero == null) return c;
+  // the question only asks for "some value other than 0" in one column
+  const rows = s => s.trim().split("\n").slice(1).map(l => l.split("|").map(x => x.trim()).filter((x, i, a) => i > 0 && i < a.length - 1));
+  const a = rows(log), b = rows(t.cmp || "");
+  const ok = a.length === b.length && a.every((r, i) => r.length === b[i].length && r.every((v, j) => j === t.nonzero ? v !== "" && +v !== 0 : v === b[i][j]));
+  return { pass: ok, diff: c.diff };
+}
+async function runOne(q, src, t) {
+  const c = q.code, extra = { ...(c.extra || {}), ...(t.files || {}) };
+  if (q.lang === "hdl") return N2T.runHdlTest({ files: { ...extra, [c.chip]: src }, chip: c.chip, tst: t.tst });
+  if (q.lang === "asm") return N2T.runAsmTest({ asm: src, tst: t.tst });
+  if (q.lang === "vm") return N2T.runVmTest({ vm: { ...extra, [c.name]: src }, tst: t.tst });
+  if (q.lang === "jack") return N2T.runJackTest({ jack: { ...extra, [c.name]: src }, tst: t.tst });
+}
+
+async function runTests(q, src, tests, isSubmit, silent) {
+  const box = $("res"), m = $("msg");
+  if (!window.N2T) { if (!silent) msgBox(m, "הסימולטור לא נטען. נסו לרענן את הדף.", "bad"); return null; }
+  if (!silent) { msgBox(m, "מריץ…"); box.innerHTML = ""; }
+  await new Promise(r => setTimeout(r, 20));
+  const res = [];
+  for (const t of tests) {
+    let r;
+    try { r = await runOne(q, src, t); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+    if (!r.ok) {
+      if (!silent) { msgBox(m, "הקוד לא עבר קומפילציה או נתקע", "bad"); const p = document.createElement("pre"); p.className = "err"; p.textContent = r.error || ""; box.append(p); }
+      return null;
+    }
+    const cmp = cmpOut(r.log, t);
+    res.push({ t, pass: cmp.pass, log: r.log, diff: cmp.diff });
+  }
+  if (silent) return res.map(x => x.pass);
+  box.innerHTML = res.map(x => `<div class="t" style="--c:${x.pass ? "var(--ok)" : "var(--bad)"}"><span class="dot">${x.pass ? "✓ עבר" : "✕ נכשל"}</span><span class="io">${esc(x.t.name)}</span><span class="who">${x.t.visible ? "בסיסי" : "נוסף"}</span>
+    ${x.pass ? "" : `<details ${res.filter(y => !y.pass).indexOf(x) === 0 ? "open" : ""}><summary>מה יצא לעומת מה שצריך</summary><div class="diff"><div><small>צפוי</small><pre>${esc(x.t.cmp)}</pre></div><div><small>התקבל</small><pre>${esc(x.log)}</pre></div></div></details>`}</div>`).join("");
+  const n = res.filter(x => x.pass).length;
+  if (!isSubmit) msgBox(m, `${n} מתוך ${res.length} טסטים עברו`, n === res.length ? "ok" : "bad", n / res.length);
+  return res.map(x => x.pass);
+}
+
+/* --- non-code questions --- */
+const HEB = "אבגדהוזחטיכלמנסעפצקרשת";
+function renderAnswer(q, ide) {
+  const key = K(ns(), S.id, q.n, "ans");
+  const saved = store.json(key, null);
+  const ro = S.mode === "review";
+  const self = isSelfGraded(q);
+  let body = "";
+  if (q.kind === "mc" || q.kind === "multi") {
+    const sel = new Set(saved || []);
+    body = `<p class="crumb">${q.kind === "multi" ? "סמנו את כל התשובות הנכונות." : "בחרו תשובה אחת."}</p><div class="choices" id="choices">${q.options.map((o, i) =>
+      `<label class="choice ${sel.has(i) ? "on" : ""}"><input type="${q.kind === "mc" ? "radio" : "checkbox"}" name="opt" value="${i}" ${sel.has(i) ? "checked" : ""} ${ro ? "disabled" : ""}><span class="lt">${HEB[i] || i + 1}.</span><span>${o}</span></label>`).join("")}</div>`;
+  } else if (q.kind === "blanks") {
+    body = q.blanks.map((b, i) => `<div class="field" id="f${i}"><label for="b${i}">${b.label || `(${i + 1})`}</label><input id="b${i}" class="mono" value="${esc((saved || [])[i] || "")}" autocomplete="off" ${ro ? "readonly" : ""}></div>`).join("");
+  } else if (q.kind === "order") {
+    body = `<p class="crumb">לחצו על האפשרויות לפי הסדר הנכון. לחיצה על ✕ מוציאה אפשרות ממקומה.</p><div class="slots" id="slots"></div><div class="bank" id="bank"></div>`;
+  } else {
+    const big = self || q.pool;
+    body = `<div class="field" id="f0"><label for="t0">${q.pool ? `התשובה (${q.need} פריטים, כל אחד בשורה)` : "התשובה שלך"}</label>${big ? `<textarea id="t0" ${ro ? "readonly" : ""}>${esc(saved || "")}</textarea>` : `<input id="t0" class="${q.kind === "number" || /^[01*\s-]+$/.test(q.answer || "") ? "mono" : ""}" value="${esc(saved || "")}" autocomplete="off" ${q.kind === "number" ? 'inputmode="numeric"' : ""} ${ro ? "readonly" : ""}>`}</div>`;
+  }
+  ide.innerHTML = `<div class="answer">${body}
+    <div class="act">${ro ? "" : `<button class="btn go" id="submit">${S.mode === "exam" ? "שמירת התשובה" : "הגשת התשובה"}</button>${S.mode === "practice" && !stOf(q)?.sub ? `<button class="ghost" id="peek">להציג פתרון בלי להגיש</button>` : ""}`}</div>
+    <div id="msg" role="status"></div><div id="self"></div></div><div class="sols" id="sols" hidden></div>`;
+
+  // input handling
+  const read = () => {
+    if (q.kind === "mc" || q.kind === "multi") return [...ide.querySelectorAll("input[name=opt]:checked")].map(x => +x.value);
+    if (q.kind === "blanks") return q.blanks.map((_, i) => $("b" + i).value);
+    if (q.kind === "order") return order.slice();
+    return $("t0").value;
+  };
+  let order = q.kind === "order" ? (saved || []) : null;
+  const drawOrder = () => {
+    if (q.kind !== "order") return;
+    const slots = q.order.length;
+    $("slots").innerHTML = Array.from({ length: slots }, (_, i) => { const it = order[i]; return `<div class="slot ${it !== undefined ? "full" : ""}" data-i="${i}"><span>${it !== undefined ? q.items[it] : '<span class="crumb">ריק</span>'}</span>${it !== undefined && !ro ? `<button data-rm="${i}" aria-label="הוצאה">✕</button>` : "<span></span>"}</div>`; }).join("");
+    $("bank").innerHTML = q.items.map((it, i) => `<button data-add="${i}" ${order.includes(i) || ro ? "disabled" : ""}>${it}</button>`).join("");
+  };
+  drawOrder();
+  if (q.kind === "order" && !ro) {
+    $("bank").onclick = ev => { const b = ev.target.closest("button[data-add]"); if (!b || order.length >= q.order.length) return; order.push(+b.dataset.add); store.set(key, JSON.stringify(order)); drawOrder(); };
+    $("slots").onclick = ev => { const b = ev.target.closest("button[data-rm]"); if (!b) return; order.splice(+b.dataset.rm, 1); store.set(key, JSON.stringify(order)); drawOrder(); };
+  }
+  if (!ro) ide.querySelector(".answer").addEventListener("input", () => {
+    const v = read(); store.set(key, typeof v === "string" ? v : JSON.stringify(v));
+    if (q.kind === "mc" || q.kind === "multi") ide.querySelectorAll(".choice").forEach(l => l.classList.toggle("on", l.querySelector("input").checked));
+  });
+  if (q.kind !== "mc" && q.kind !== "multi" && q.kind !== "blanks" && q.kind !== "order" && saved !== null && typeof saved !== "string") { /* text saved as JSON string */ }
+  const t0 = $("t0"); if (t0 && saved === null) { const raw = store.get(key); if (raw !== null) t0.value = raw; }
+
+  if ($("submit")) $("submit").onclick = () => {
+    const v = read();
+    store.set(key, typeof v === "string" ? v : JSON.stringify(v));
+    const frac = grade(q, v);
+    if (self && S.mode !== "exam") { saveState(q, 0, { pending: true }); afterSubmit(q, 0); selfGrade(q); return; }
+    saveState(q, frac);
+    afterSubmit(q, frac);
+  };
+  if ($("peek")) $("peek").onclick = () => showSolutions(q, true);
+}
+function grade(q, v) {
+  if (q.kind === "mc" || q.kind === "multi") { const a = new Set(v), b = new Set(q.correct); return a.size === b.size && [...a].every(x => b.has(x)) ? 1 : 0; }
+  if (q.kind === "blanks") { const ok = q.blanks.filter((b, i) => matchOne(v[i], b.answer, b.alt, b.pattern)).length; return ok / q.blanks.length; }
+  if (q.kind === "order") return q.order.length === v.length && q.order.every((x, i) => x === v[i]) ? 1 : 0;
+  if (q.kind === "number") return matchOne(v, q.answer, q.alt, q.pattern) ? 1 : 0;
+  if (isSelfGraded(q)) return 0;
+  return gradeText(q, v);
+}
+function selfGrade(q) {
+  const box = $("self");
+  box.innerHTML = `<div class="selfgrade"><span>אחרי שקראתם את הפתרון: האם צדקתם?</span><button class="btn" data-f="1">צדקתי</button><button class="btn" data-f="0.5">חלקית</button><button class="btn" data-f="0">טעיתי</button></div>`;
+  box.onclick = ev => { const b = ev.target.closest("button[data-f]"); if (!b) return; const f = +b.dataset.f; saveState(q, f, { self: f }); box.innerHTML = ""; msgBox($("msg"), f >= 1 ? "סומן כנכון" : f > 0 ? "סומן כנכון חלקית" : "סומן כשגוי", f >= 1 ? "ok" : "bad"); };
+}
+
+function markAnswer(q) {
+  const key = K(ns(), S.id, q.n, "ans");
+  const raw = store.get(key); let v = null; try { v = raw === null ? null : JSON.parse(raw); } catch (e) { v = raw; }
+  if (q.kind === "mc" || q.kind === "multi") {
+    document.querySelectorAll(".choice").forEach((l, i) => { if (q.correct.includes(i)) l.classList.add("right"); else if (l.querySelector("input").checked) l.classList.add("wrong"); });
+  } else if (q.kind === "blanks") {
+    q.blanks.forEach((b, i) => { const f = $("f" + i); if (!f) return; const ok = matchOne($("b" + i).value, b.answer, b.alt, b.pattern); f.classList.toggle("right", ok); f.classList.toggle("wrong", !ok); if (!ok && !f.querySelector(".want")) f.insertAdjacentHTML("beforeend", `<span class="want">התשובה: <code>${esc(b.answer)}</code></span>`); });
+  } else if (q.kind === "order") {
+    document.querySelectorAll(".slot").forEach((s, i) => { const want = q.order[i]; const got = (v || [])[i]; s.classList.add(got === want ? "right" : "wrong"); if (got !== want) s.insertAdjacentHTML("beforeend", ""); });
+  } else if (!isSelfGraded(q) && $("f0")) {
+    const ok = gradeText(q, $("t0").value) >= 1 || (q.kind === "number" && matchOne($("t0").value, q.answer, q.alt, q.pattern));
+    $("f0").classList.toggle("right", ok); $("f0").classList.toggle("wrong", !ok);
+  }
+}
+
+function answerKeyHtml(q) {
+  if (q.kind === "mc" || q.kind === "multi") return `<p><b>התשובה הנכונה:</b> ${q.correct.map(i => HEB[i] + ".").join(", ")}</p>`;
+  if (q.kind === "blanks") return `<p><b>התשובות:</b></p><ul>${q.blanks.map(b => `<li>${b.label || ""} <code>${esc(b.answer)}</code>${b.alt && b.alt.length ? ` (מתקבל גם: ${b.alt.map(esc).join(", ")})` : ""}</li>`).join("")}</ul>`;
+  if (q.kind === "order") return `<p><b>הסדר הנכון:</b></p><ol>${q.order.map(i => `<li>${q.items[i]}</li>`).join("")}</ol>`;
+  if (q.kind === "number" || q.kind === "text") {
+    if (q.pool) return `<p><b>תשובות אפשריות</b> (כל ${q.need} מהן): ${q.pool.map(x => `<code>${esc(x)}</code>`).join(" ")}</p>`;
+    const a = String(q.answer ?? "");
+    return a.includes("\n") || a.length > 60 ? `<p><b>תשובה לדוגמה:</b></p><pre dir="auto">${esc(a)}</pre>` : `<p><b>התשובה:</b> <code>${esc(a)}</code>${q.alt && q.alt.length ? ` (מתקבל גם: ${q.alt.slice(0, 6).map(esc).join(", ")}${q.alt.length > 6 ? "…" : ""})` : ""}</p>`;
+  }
+  return "";
+}
+
+function solsHtml(q, withKey) {
+  const s = q.sol || {}, out = [];
+  if (withKey && q.kind !== "code") { const k = answerKeyHtml(q); if (k && !(q.incomplete && !q.answer && !q.correct)) out.push(`<div class="sol"><h2>התשובה</h2>${k}</div>`); }
+  const lang = q.lang || "";
+  const block = (cls, title, tag, o, vd) => `<div class="sol ${cls}"><h2>${title}${vd ? `<span class="vd ${vd}">${{ correct: "נכונה", partial: "נכונה חלקית", incorrect: "שגויה" }[vd] || ""}</span>` : ""}</h2>${tag ? `<p class="tag">${tag}</p>` : ""}${o.html ? `<div class="html">${o.html}</div>` : ""}${o.code ? `<pre>${paint(o.code, lang)}</pre>` : ""}${o.passes ? `<p class="tag">בסימולטור: ${esc(o.passes)} טסטים עברו</p>` : ""}</div>`;
+  if (s.lecturer && (s.lecturer.code || s.lecturer.html)) out.push(block("", "פתרון המרצה", "מתוך הקובץ שפורסם", s.lecturer));
+  if (s.student && (s.student.code || s.student.html)) out.push(block("stu", "תשובת סטודנט", "מהמבחן שנסרק, כפי שנבדק אז", s.student, s.student.verdict));
+  if (s.mine && (s.mine.code || s.mine.html)) out.push(block("mine", "פתרון של Claude", "בעירבון מוגבל: נכתב על ידי Claude כי לא היה פתרון מלא ונכון בקובץ" + (s.mine.note && s.mine.note !== "בעירבון מוגבל" ? ` · ${esc(s.mine.note)}` : ""), s.mine));
+  if (q.explain) out.push(`<div class="sol"><h2>הרעיון</h2><div class="html expl">${q.explain}</div></div>`);
+  return out.join("") || `<p class="crumb">אין פתרון בקובץ לשאלה הזאת.</p>`;
+}
+function showSolutions(q, scroll) {
+  const box = $("sols"); if (!box || S.mode === "exam") return;
+  box.innerHTML = solsHtml(q, true); box.hidden = false;
+  if (q.kind !== "code") markAnswer(q);
+  const st = stOf(q);
+  if (st && st.pending && st.self === undefined && S.mode === "practice") selfGrade(q);
+  if (scroll) box.scrollIntoView({ behavior: RM ? "auto" : "smooth", block: "start" });
+}
+
+/* ---------- start screen & full exam ---------- */
+function showStart(pref) {
+  const q = qs(), gq = q.filter(gradable);
+  const pick = { m: pref || "practice" };
+  const hist = store.json(`n2t:hist:${S.id}`, []);
+  const segs = gq.map(x => { const st = store.json(K("p", S.id, x.n, "st"), null); const cls = st && st.sub ? (st.frac >= 1 ? "g" : "b") : store.get(K("p", S.id, x.n, "ans")) !== null ? "w" : ""; return `<i style="--w:${x.points || 6}" class="${cls}" title="שאלה ${x.n}"></i>`; }).join("");
+  const sub = gq.filter(x => store.json(K("p", S.id, x.n, "st"), null)?.sub).length;
+  const ok = gq.filter(x => { const st = store.json(K("p", S.id, x.n, "st"), null); return st?.sub && st.frac >= 1; }).length;
+  const pts = gq.reduce((a, x) => a + (x.points || 0), 0);
+  const ov = document.createElement("div"); ov.className = "start"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+  ov.innerHTML = `<div class="card">
+    <div><div class="crumb">${esc(S.c.lecturer)}</div><h2>${esc(examTitle(S.c))}</h2></div>
+    <div class="facts"><span>${q.length} שאלות</span>${pts ? `<span>${pts} נקודות</span>` : ""}${q.some(x => x.sol?.lecturer) ? "<span>פתרונות מרצה</span>" : ""}${q.some(x => x.kind === "code") ? "<span>טסטים בסימולטור</span>" : ""}${S.c.scanned ? "<span>שאלות מתוך סריקה</span>" : ""}</div>
+    <div class="prog"><h3>ההתקדמות שלך במבחן הזה</h3><div class="segs">${segs}</div>
+      <p>${sub ? `הגשת ${sub} מתוך ${gq.length} שאלות (${Math.round(100 * sub / gq.length)}%), ${ok} מהן נכונות.` : "עוד לא הגשת אף שאלה במבחן הזה."}</p>
+      <p>${hist.length ? `מבחנים מלאים: ${hist.slice(-3).map(h => `${Math.round(h.score)}/${h.max}`).join(", ")}` : "עוד לא עשית את המבחן הזה במצב מבחן מלא."}</p></div>
+    <div class="pick"><h3>איך לפתור?</h3><div class="opts">
+      <button class="opt" data-m="practice" aria-pressed="${pick.m === "practice"}"><b>תרגול חופשי</b><span>עוברים בין שאלות כרצונך, מריצים טסטים, ואחרי כל הגשה רואים את הפתרון.</span></button>
+      <button class="opt" data-m="exam" aria-pressed="${pick.m === "exam"}"><b>מבחן מלא</b><span>כמו במבחן האמיתי: טיימר, רק הטסטים הבסיסיים, וציון ופתרונות בסוף. מתחילים מדף נקי.</span>
+        <label class="mins">זמן: <input id="mins" type="number" min="10" max="300" step="5" value="${store.get("n2t:mins") || 180}" inputmode="numeric"> דקות</label></button>
+    </div></div>
+    <div class="go2"><button class="btn go" id="begin">התחלה</button><a class="ghost" href="#/">חזרה לרשימת המבחנים</a></div></div>`;
+  document.body.append(ov);
+  ov.querySelector(".opts").addEventListener("click", ev => { const b = ev.target.closest(".opt"); if (!b || ev.target.id === "mins") return; pick.m = b.dataset.m; ov.querySelectorAll(".opt").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+  ov.querySelector("#begin").onclick = () => {
+    const mins = Math.max(5, +ov.querySelector("#mins").value || 180); store.set("n2t:mins", mins);
+    ov.remove();
+    if (pick.m === "exam") beginExam(mins); else { S.mode = "practice"; stopTimer(); renderExamShell(); }
+  };
+  ov.querySelector("a.ghost").onclick = () => ov.remove();
+  ov.querySelector("#begin").focus();
+}
+function beginExam(mins) {
+  for (const k of store.keys(`n2t:x:${S.id}:`)) store.del(k);
+  S.att = { start: Date.now(), mins, done: false };
+  store.set(`n2t:att:${S.id}`, JSON.stringify(S.att));
+  S.mode = "exam"; S.n = qs()[0].n; renderExamShell(); startTimer();
+}
+function startTimer() {
+  stopTimer();
+  const att = S.att || store.json(`n2t:att:${S.id}`, null); if (!att) return;
+  const lim = att.mins * 60e3;
+  const f = () => {
+    const t = $("timer"); if (!t || S.mode !== "exam") { stopTimer(); return; }
+    const s = Math.max(0, Math.round((lim - (Date.now() - att.start)) / 1000));
+    t.textContent = Math.floor(s / 3600) + ":" + String(Math.floor(s / 60) % 60).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+    if (s <= 0) { stopTimer(); finishExam(true); }
+  };
+  f(); timerId = setInterval(f, 1000);
+}
+async function finishExam(timeUp) {
+  stopTimer();
+  const gq = qs().filter(gradable);
+  // code answers saved but never "saved" with the button: grade them now
+  for (const q of gq) {
+    const st = store.json(K("x", S.id, q.n, "st"), null), ans = store.get(K("x", S.id, q.n, "ans"));
+    if (st || ans === null) continue;
+    let frac = 0;
+    if (q.kind === "code") { const r = await (async () => { const res = []; for (const t of q.code.tests) { try { const o = await runOne(q, ans, t); res.push(o.ok && cmpOut(o.log, t).pass); } catch (e) { res.push(false); } } return res; })(); frac = r.filter(x => x).length / r.length; }
+    else { let v = ans; try { v = JSON.parse(ans); } catch (e) {} frac = grade(q, v); }
+    store.set(K("x", S.id, q.n, "st"), JSON.stringify({ sub: true, frac, auto: true }));
+  }
+  const rows = gq.map(q => { const st = store.json(K("x", S.id, q.n, "st"), null); const self = isSelfGraded(q); return { q, frac: st?.frac || 0, self, sub: !!st }; });
+  const max = gq.reduce((a, q) => a + (q.points || 0), 0);
+  const selfMax = rows.filter(r => r.self).reduce((a, r) => a + (r.q.points || 0), 0);
+  const score = rows.filter(r => !r.self).reduce((a, r) => a + r.frac * (r.q.points || 0), 0);
+  const att = store.json(`n2t:att:${S.id}`, {}) || {};
+  att.done = true; store.set(`n2t:att:${S.id}`, JSON.stringify(att));
+  const hist = store.json(`n2t:hist:${S.id}`, []); hist.push({ score, max, at: Date.now(), mins: att.mins, used: Math.round((Date.now() - (att.start || Date.now())) / 60000) }); store.set(`n2t:hist:${S.id}`, JSON.stringify(hist));
+  S.mode = "review"; renderExamShell();
+  const ov = document.createElement("div"); ov.className = "start results"; ov.setAttribute("role", "dialog");
+  ov.innerHTML = `<div class="card"><div><div class="crumb">${esc(S.c.lecturer)} · ${esc(examTitle(S.c))}</div><h2>${timeUp ? "הזמן נגמר" : "סיימת את המבחן"}</h2></div>
+    <div><span class="big">${Math.round(score)}</span> <span class="crumb">מתוך ${max - selfMax}${selfMax ? ` נקודות שנבדקו אוטומטית. עוד ${selfMax} נקודות בשאלות פתוחות שתבדקו מול הפתרון.` : " נקודות"}</span></div>
+    <table><thead><tr><th>שאלה</th><th>נושא</th><th>ניקוד</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.q.n}</td><td>${esc(r.q.topic)}</td><td>${r.self ? "פתוחה" : r.sub ? `${Math.round(r.frac * (r.q.points || 0) * 10) / 10}/${r.q.points}` : `0/${r.q.points} (לא נענתה)`}</td></tr>`).join("")}</tbody></table>
+    <div class="go2"><button class="btn go" id="rev">מעבר על התשובות והפתרונות</button><a class="ghost" href="#/">לרשימת המבחנים</a></div></div>`;
+  document.body.append(ov);
+  ov.querySelector("#rev").onclick = () => { ov.remove(); go(qs()[0].n); };
+  ov.querySelector("a").onclick = () => ov.remove();
+}
+
+/* ---------- router ---------- */
+function route() {
+  document.querySelectorAll(".start").forEach(x => x.remove());
+  const h = location.hash.replace(/^#/, "") || "/";
+  const [path, query] = h.split("?");
+  const params = new URLSearchParams(query || "");
+  const parts = path.split("/").filter(Boolean);
+  if (parts[0] !== "e") { stopTimer(); S = null; }
+  if (!parts.length) return renderHome();
+  if (parts[0] === "recurring") return renderRecurring();
+  if (parts[0] === "tips") return renderTips();
+  if (parts[0] === "e" && parts[1]) {
+    if (S && S.id === parts[1] && parts[2] && !params.get("m")) { if (+parts[2] !== S.n) { S.n = +parts[2]; renderQuestion(); } return; }
+    if (params.get("m") === "p" && S && S.id === parts[1]) { S.mode = "practice"; S.n = +parts[2] || S.n; stopTimer(); renderExamShell(); return; }
+    return openExam(parts[1], parts[2] ? +parts[2] : 0, params);
+  }
+  renderHome();
+}
+addEventListener("hashchange", route);
+document.addEventListener("keydown", e => {
+  if (!S) return;
+  if (e.key === "Escape" && $("drawer")?.classList.contains("on")) drawer(false);
+  if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+    e.preventDefault(); const i = qs().indexOf(curQ()); const t = qs()[i + (e.key === "ArrowLeft" ? 1 : -1)]; if (t) go(t.n);
+  }
+});
+route();
+})();
