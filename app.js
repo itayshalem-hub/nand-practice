@@ -105,7 +105,7 @@ function paint(src, lang) {
 
 /* ---------- header ---------- */
 function header(opts = {}) {
-  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "שאלות חוזרות", "recurring"], ["#/tips", "טיפים", "tips"]];
+  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "תרגול לפי נושא", "recurring"], ["#/tips", "טיפים", "tips"]];
   return `<header>
     <a class="brand" href="#/"><span>נאנד</span> לתרגול</a>
     ${opts.crumb ? `<span class="crumb">${opts.crumb}</span>` : `<nav class="navtop" aria-label="ניווט">${nav.map(([h, t, k]) => `<a href="${h}" ${opts.active === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`}
@@ -196,10 +196,10 @@ function qStatus(id, q) {
   return ["", ""];
 }
 function renderRecurring() {
-  document.title = "שאלות חוזרות · נאנד לתרגול";
+  document.title = "תרגול לפי נושא · נאנד לתרגול";
   const lecs = ["יצחק וקנין", "אביב יעיש", "Claude", "לפי נושא"];
   app.innerHTML = header({ active: "recurring" }) + `<div class="page">
-    <div class="hero"><h1>שאלות חוזרות</h1><p>אותו מספר שאלה בכל המועדים של אותו מרצה, כדי לתרגל סוג שאלה אחד ברצף. "לפי נושא" מקבץ שאלות מכל המבחנים.</p></div>
+    <div class="hero"><h1>תרגול לפי נושא</h1><p>תרגול של סוג שאלה אחד ברצף. בחירת מרצה מציגה את אותו מספר שאלה בכל המועדים שלו, ו"לפי נושא" מקבץ שאלות מכל המבחנים.</p></div>
     <div class="filters"><div class="chips" role="group" aria-label="בחירת קיבוץ">${lecs.filter(l => l === "לפי נושא" || CAT.some(c => c.lecturer === l)).map(l => `<button data-l="${esc(l)}" aria-pressed="${recLec === l}">${esc(l === "Claude" ? "המבחנים של Claude" : l)}</button>`).join("")}</div></div>
     <div class="rec" id="rec"></div></div>`;
   const draw = () => {
@@ -234,11 +234,14 @@ function renderRecurring() {
 /* ---------- tips ---------- */
 function renderTips() {
   document.title = "טיפים · נאנד לתרגול";
-  const tips = window.N2T_TIPS || [];
+  const tips = window.N2T_TIPS || [], tricks = window.N2T_TRICKS || [];
+  const sec = t => `<section class="tip"><h3>${esc(t.title)}</h3>${t.html}
+      ${t.refs && t.refs.length ? `<div class="refs">${t.refs.map(r => { const c = catOf(r[0]); return c ? `<a href="#/e/${r[0]}/${r[1]}?m=p">${esc(c.lecturer.split(" ").pop())} ${esc(examTitle(c))}, שאלה ${r[1]}</a>` : ""; }).join("")}</div>` : ""}</section>`;
   app.innerHTML = header({ active: "tips" }) + `<div class="page">
     <div class="hero"><h1>טיפים ולקחים ממבחני עבר</h1><p>דברים שחוזרים במבחנים, וטעויות שסטודנטים עשו בהם. כל טיפ מקושר לשאלות שבהן הוא רלוונטי. נכתב על ידי Claude מתוך המבחנים והפתרונות.</p></div>
-    <div class="tips">${tips.map(t => `<section class="tip"><h3>${esc(t.title)}</h3>${t.html}
-      ${t.refs && t.refs.length ? `<div class="refs">${t.refs.map(r => { const c = catOf(r[0]); return c ? `<a href="#/e/${r[0]}/${r[1]}?m=p">${esc(c.lecturer.split(" ").pop())} ${esc(examTitle(c))}, שאלה ${r[1]}</a>` : ""; }).join("")}</div>` : ""}</section>`).join("")}</div></div>`;
+    <div class="tips">${tips.map(sec).join("")}</div>
+    ${tricks.length ? `<div class="hero" id="tricks"><h2>טריקים שחוזרים בשאלות</h2><p>מלכודות ותשובות שמופיעות שוב ושוב, מכל המרצים. נאספו מתוך התשובות הנכונות במבחני העבר.</p></div>
+    <div class="tips">${tricks.map(sec).join("")}</div>` : ""}</div>`;
 }
 
 /* ---------- exam page ---------- */
