@@ -148,11 +148,10 @@ function renderHome() {
     const q = norm(homeFilter.q);
     const list = CAT.filter(c => (homeFilter.lec === "all" || c.lecturer === homeFilter.lec) &&
       (!q || norm(`${c.semester} ${moedName(c.moed)} ${c.lecturer} ${c.q.map(x => x.topic).join(" ")}`).includes(q)));
-    const groups = {};
-    for (const c of list) (groups[c.lecturer] ||= []).push(c);
-    const keys = Object.keys(groups).sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
-    $("list").innerHTML = keys.length ? keys.map(l => `<div class="group"><h2>${esc(lecLabel(l))}</h2><span>${groups[l].length} מבחנים</span></div>
-      <div class="grid">${groups[l].sort((a, b) => b.semester.localeCompare(a.semester) || a.moed.localeCompare(b.moed)).map(card).join("")}</div>`).join("")
+    list.sort((a, b) => (a.lecturer === "Claude") - (b.lecturer === "Claude") ||
+      (a.lecturer === "Claude" ? a.semester.localeCompare(b.semester) : b.semester.localeCompare(a.semester)) ||
+      a.moed.localeCompare(b.moed));
+    $("list").innerHTML = list.length ? `<div class="count">${list.length} מבחנים</div><div class="rows">${list.map(card).join("")}</div>`
       : `<p class="empty">לא נמצאו מבחנים.</p>`;
   };
   const card = c => {
@@ -165,12 +164,12 @@ function renderHome() {
     else if (c.q.some(q => q.incomplete)) tags.push("<span>חלקי</span>");
     if (c.q.some(q => q.kind === "code")) tags.push(`<span>${c.q.filter(q => q.kind === "code").length} שאלות קוד</span>`);
     const last = p.hist.length ? p.hist[p.hist.length - 1] : null;
-    return `<a class="ex" href="#/e/${c.id}">
-      <div class="top"><b>${esc(examTitle(c))}</b><span class="who">${c.q.length} שאלות</span></div>
-      <div class="tags">${tags.join("")}</div>
-      ${allInc ? `<div class="pct"><span>רק התשובות של המרצה, בלי נוסח השאלות</span></div>` : `
-      <div class="bar" title="הוגשו ${p.sub} מתוך ${p.total}"><i class="g" style="width:${100 * p.ok / p.total}%"></i><i class="s" style="width:${100 * (p.sub - p.ok) / p.total}%"></i></div>
-      <div class="pct"><span>הגשת <b>${pct}%</b> · ${p.ok} נכונות</span><span>${last ? (p.hist.length >= 2 ? `${p.hist.length} מבחנים מלאים · אחרון ${Math.round(last.score)}` : `מבחן מלא: ${Math.round(last.score)}`) : ""}</span></div>`}
+    return `<a class="row" href="#/e/${c.id}">
+      <div class="r-main"><b>${esc(examTitle(c))}</b><span class="who">${c.lecturer === "Claude" ? "בסגנון וקנין" : esc(lecLabel(c.lecturer))} · ${c.q.length} שאלות</span>
+        <div class="tags">${tags.join("")}</div></div>
+      ${allInc ? `<div class="r-prog"><div class="pct"><span>רק התשובות של המרצה, בלי נוסח השאלות</span></div></div>` : `
+      <div class="r-prog"><div class="bar" title="הוגשו ${p.sub} מתוך ${p.total}"><i class="g" style="width:${100 * p.ok / p.total}%"></i><i class="s" style="width:${100 * (p.sub - p.ok) / p.total}%"></i></div>
+      <div class="pct"><span>הגשת <b>${pct}%</b> · ${p.ok} נכונות</span><span>${last ? (p.hist.length >= 2 ? `${p.hist.length} מבחנים מלאים · אחרון ${Math.round(last.score)}` : `מבחן מלא: ${Math.round(last.score)}`) : ""}</span></div></div>`}
     </a>`;
   };
   draw();
@@ -382,7 +381,7 @@ function renderQuestion() {
   ide.append(nav);
   if ($("finish2")) $("finish2").onclick = async () => { if (await ask("לסיים את המבחן ולראות ציון?", "סיום המבחן", "המשך לפתור")) finishExam(); };
   renderCounts();
-  if (S.mode === "review" || (S.mode === "practice" && stOf(q)?.sub)) showSolutions(q);
+  if (S.mode === "review") showSolutions(q); else if (S.mode === "practice" && stOf(q)?.sub) offerSolutions(q);
 }
 
 function msgBox(el, text, cls, frac) {
@@ -402,12 +401,13 @@ function saveState(q, frac, extra = {}) {
 function afterSubmit(q, frac, okText) {
   const m = $("msg");
   if (S.mode === "exam") { msgBox(m, "התשובה נשמרה. הציון יוצג בסוף המבחן.", ""); return; }
-  if (isSelfGraded(q)) { msgBox(m, "התשובה נשמרה. השוו לפתרון ובחרו אם צדקתם.", ""); }
+  if (isSelfGraded(q)) { msgBox(m, "התשובה נשמרה. פתחו את הפתרון, השוו ובחרו אם צדקתם.", ""); }
   else msgBox(m, okText || (frac >= 1 ? "נכון!" : frac > 0 ? `נכון חלקית (${Math.round(frac * 100)}%)` : "לא נכון"), frac >= 1 ? "ok" : "bad", q.kind === "code" ? frac : null);
-  showSolutions(q, true);
+  offerSolutions(q);
 }
 
 /* --- code questions --- */
+const PAIRS = { "(": ")", "[": "]", "{": "}", '"': '"' }, CLOSERS = ")]}\"";
 function renderCode(q, ide) {
   const c = q.code, key = K(ns(), S.id, q.n, "ans");
   const starter = c.starter || "";
@@ -415,7 +415,7 @@ function renderCode(q, ide) {
   const vis = c.tests.filter(t => t.visible), hid = c.tests.filter(t => !t.visible);
   const extraFiles = Object.entries(c.extra || {}).filter(([n]) => n !== "Main" || q.lang !== "jack");
   ide.innerHTML = `
-    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<button class="ghost" id="reset">איפוס התשובה</button>`}</div>
+    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<label class="chk ac" title="סגירת סוגריים ומרכאות אוטומטית"><input type="checkbox" id="ac" ${store.get("n2t:ac") === "1" ? "checked" : ""}> השלמה אוטומטית</label><button class="ghost" id="reset">איפוס התשובה</button>`}</div>
     <div class="code"><div class="gut" id="gut" aria-hidden="true">1</div>
       <div class="wrap"><pre id="hl" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="קוד ${esc(LANG[q.lang])}" ${ro ? "readonly" : ""}></textarea></div></div>
     ${extraFiles.length ? `<details class="extra-files"><summary>קבצים נוספים שהשאלה נותנת (${extraFiles.map(([n]) => esc(n)).join(", ")})</summary>${extraFiles.map(([n, s]) => `<pre>${paint(s, q.lang)}</pre>`).join("")}</details>` : ""}
@@ -438,14 +438,29 @@ function renderCode(q, ide) {
   code.addEventListener("keydown", e => {
     if (ro) return;
     if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); code.setRangeText("    ", code.selectionStart, code.selectionEnd, "end"); draw(); save(); }
-    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) { const s = code.selectionStart, line = code.value.slice(0, s).split("\n").pop(), ind = line.match(/^\s*/)[0]; e.preventDefault(); code.setRangeText("\n" + ind, s, code.selectionEnd, "end"); draw(); sync(); save(); }
+    const ac = $("ac") && $("ac").checked, s0 = code.selectionStart, s1 = code.selectionEnd, v = code.value;
+    const done = () => { e.preventDefault(); draw(); sync(); save(); };
+    if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+      const line = v.slice(0, s0).split("\n").pop(), ind = line.match(/^\s*/)[0];
+      if (ac && s0 === s1 && "{([".includes(v[s0 - 1] || "x") && PAIRS[v[s0 - 1]] === v[s0]) { code.setRangeText("\n" + ind + "    \n" + ind, s0, s1, "start"); code.selectionStart = code.selectionEnd = s0 + ind.length + 5; return done(); }
+      code.setRangeText("\n" + ind, s0, s1, "end"); return done();
+    }
+    if (ac && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (s0 === s1 && CLOSERS.includes(e.key) && v[s0] === e.key) { code.selectionStart = code.selectionEnd = s0 + 1; e.preventDefault(); return; }
+      if (PAIRS[e.key] && (e.key !== '"' || !/\w/.test(v[s0 - 1] || ""))) {
+        if (s0 === s1 && /\w/.test(v[s0] || "")) return;
+        code.setRangeText(e.key + v.slice(s0, s1) + PAIRS[e.key], s0, s1, "start"); code.selectionStart = s0 + 1; code.selectionEnd = s1 + 1; return done();
+      }
+      if (e.key === "Backspace" && s0 === s1 && s0 > 0 && PAIRS[v[s0 - 1]] && PAIRS[v[s0 - 1]] === v[s0]) { code.setRangeText("", s0 - 1, s0 + 1, "start"); return done(); }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); $("run").click(); }
   });
+  if ($("ac")) $("ac").onchange = e => { store.set("n2t:ac", e.target.checked ? "1" : "0"); code.focus(); };
   if ($("reset")) $("reset").onclick = async () => { if (code.value !== starter && !(await ask("למחוק את התשובה ולחזור לשלד?", "מחיקה"))) return; code.value = starter; draw(); store.del(key); $("res").innerHTML = ""; msgBox($("msg"), ""); };
   $("run").onclick = () => runTests(q, code.value, $("more") && $("more").checked ? c.tests : vis);
   if ($("submit")) $("submit").onclick = async () => {
     const out = await runTests(q, code.value, S.mode === "exam" ? vis : c.tests, true);
-    if (!out) { if (S.mode === "exam") { const r2 = await runTests(q, code.value, c.tests, false, true); saveState(q, 0); msgBox($("msg"), "התשובה נשמרה, אבל הקוד לא עבר קומפילציה.", "bad"); } else { saveState(q, 0); showSolutions(q, true); } return; }
+    if (!out) { if (S.mode === "exam") { const r2 = await runTests(q, code.value, c.tests, false, true); saveState(q, 0); msgBox($("msg"), "התשובה נשמרה, אבל הקוד לא עבר קומפילציה.", "bad"); } else { saveState(q, 0); offerSolutions(q); } return; }
     let frac;
     if (S.mode === "exam") { const all = await runTests(q, code.value, c.tests, false, true); frac = all ? all.filter(x => x).length / c.tests.length : 0; $("res").innerHTML = ""; }
     else frac = out.filter(x => x).length / out.length;
@@ -549,7 +564,7 @@ function renderAnswer(q, ide) {
     const v = read();
     store.set(key, typeof v === "string" ? v : JSON.stringify(v));
     const frac = grade(q, v);
-    if (self && S.mode !== "exam") { saveState(q, 0, { pending: true }); afterSubmit(q, 0); selfGrade(q); return; }
+    if (self && S.mode !== "exam") { saveState(q, 0, { pending: true }); afterSubmit(q, 0); return; }
     saveState(q, frac);
     afterSubmit(q, frac);
   };
@@ -607,9 +622,15 @@ function solsHtml(q, withKey) {
   if (q.explain) out.push(`<div class="sol"><h2>הרעיון</h2><div class="html expl">${q.explain}</div></div>`);
   return out.join("") || `<p class="crumb">אין פתרון בקובץ לשאלה הזאת.</p>`;
 }
+function offerSolutions(q) {
+  const box = $("sols"); if (!box || S.mode !== "practice") return;
+  box.innerHTML = `<div class="reveal"><button class="btn" id="reveal">הצגת הפתרון</button></div>`; box.hidden = false;
+  $("reveal").onclick = () => showSolutions(q, true);
+}
 function showSolutions(q, scroll) {
   const box = $("sols"); if (!box || S.mode === "exam") return;
-  box.innerHTML = solsHtml(q, true); box.hidden = false;
+  box.innerHTML = (S.mode === "practice" ? `<div class="reveal"><button class="ghost" id="hide">הסתרת הפתרון</button></div>` : "") + solsHtml(q, true); box.hidden = false;
+  if ($("hide")) $("hide").onclick = () => { document.querySelectorAll(".choice,.field,.slot").forEach(x => x.classList.remove("right", "wrong")); document.querySelectorAll(".want").forEach(x => x.remove()); $("self") && ($("self").innerHTML = ""); offerSolutions(q); };
   if (q.kind !== "code") markAnswer(q);
   const st = stOf(q);
   if (st && st.pending && st.self === undefined && S.mode === "practice") selfGrade(q);
