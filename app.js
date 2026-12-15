@@ -105,7 +105,7 @@ function paint(src, lang) {
 
 /* ---------- header ---------- */
 function header(opts = {}) {
-  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "תרגול לפי נושא", "recurring"], ["#/tips", "טיפים", "tips"]];
+  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "תרגול לפי נושא", "recurring"], ["#/tips", "טיפים", "tips"], ["#/help", "איך משתמשים", "help"]];
   return `<header>
     <a class="brand" href="#/"><span>נאנד</span> לתרגול</a>
     ${opts.crumb ? `<span class="crumb">${opts.crumb}</span>` : `<nav class="navtop" aria-label="ניווט">${nav.map(([h, t, k]) => `<a href="${h}" ${opts.active === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`}
@@ -134,7 +134,7 @@ function renderHome() {
   const lecLabel = l => l === "Claude" ? "מבחנים בסגנון וקנין (Claude)" : l === "לא ידוע" ? "מרצה לא ידוע" : l;
   app.innerHTML = header({ active: "home" }) + `<div class="page">
     <div class="hero"><h1>מבחני נאנד לתרגול</h1>
-    <p>מבחני עבר בקורס Nand2Tetris של האוניברסיטה העברית, עם סימולטור שמריץ HDL, אסמבלי, VM ו־Jack בדפדפן. אפשר לתרגל שאלה שאלה או לעשות מבחן מלא עם טיימר. ההתקדמות נשמרת בדפדפן שלך.</p></div>
+    <p>מבחני עבר בקורס Nand2Tetris של האוניברסיטה העברית, עם סימולטור שמריץ HDL, אסמבלי, VM ו־Jack בדפדפן. אפשר לתרגל שאלה שאלה או לעשות מבחן מלא עם טיימר. ההתקדמות נשמרת בדפדפן שלך. <a href="#/help">פעם ראשונה כאן? איך משתמשים באתר</a></p></div>
     <div class="filters">
       <div class="chips" role="group" aria-label="סינון לפי מרצה">
         <button data-lec="all" aria-pressed="${homeFilter.lec === "all"}">הכול</button>
@@ -242,6 +242,14 @@ function renderTips() {
     <div class="tips">${tips.map(sec).join("")}</div>
     ${tricks.length ? `<div class="hero" id="tricks"><h2>טריקים שחוזרים בשאלות</h2><p>מלכודות ותשובות שמופיעות שוב ושוב, מכל המרצים. נאספו מתוך התשובות הנכונות במבחני העבר.</p></div>
     <div class="tips">${tricks.map(sec).join("")}</div>` : ""}</div>`;
+}
+
+/* ---------- help ---------- */
+function renderHelp() {
+  document.title = "איך משתמשים · נאנד לתרגול";
+  app.innerHTML = header({ active: "help" }) + `<div class="page">
+    <div class="hero"><h1>איך משתמשים באתר</h1><p>כל מה שצריך לדעת כדי להתחיל, והסבר על כל חלק באתר.</p></div>
+    <div class="help">${window.N2T_HELP || ""}</div></div>`;
 }
 
 /* ---------- exam page ---------- */
@@ -659,7 +667,7 @@ function showStart(pref) {
       <p>${sub ? `הגשת ${sub} מתוך ${gq.length} שאלות (${Math.round(100 * sub / gq.length)}%), ${ok} מהן נכונות.` : "עוד לא הגשת אף שאלה במבחן הזה."}</p>
       <p>${hist.length ? `${hist.length >= 2 ? `עשית את המבחן הזה ${hist.length} פעמים במצב מבחן מלא. ` : ""}ציונים אחרונים: ${hist.slice(-3).map(h => `${Math.round(h.score)}/${h.max}`).join(", ")}` : "עוד לא עשית את המבחן הזה במצב מבחן מלא."}</p></div>
     <div class="pick"><h3>איך לפתור?</h3><div class="opts">
-      <button class="opt" data-m="practice" aria-pressed="${pick.m === "practice"}"><b>תרגול חופשי</b><span>עוברים בין שאלות כרצונך, מריצים טסטים, ואחרי כל הגשה רואים את הפתרון.</span></button>
+      <button class="opt" data-m="practice" aria-pressed="${pick.m === "practice"}"><b>תרגול חופשי</b><span>עוברים בין שאלות כרצונך, מריצים טסטים, ופותחים את הפתרון בלחיצה מתי שרוצים.</span></button>
       <button class="opt" data-m="exam" aria-pressed="${pick.m === "exam"}"><b>מבחן מלא</b><span>כמו במבחן האמיתי: טיימר, רק הטסטים הבסיסיים, וציון ופתרונות בסוף. מתחילים מדף נקי.</span>
         <label class="mins">זמן: <input id="mins" type="number" min="10" max="300" step="5" value="${store.get("n2t:mins") || 180}" inputmode="numeric"> דקות</label></button>
     </div></div>
@@ -752,6 +760,7 @@ function route() {
   if (!parts.length) return renderHome();
   if (parts[0] === "recurring") return renderRecurring();
   if (parts[0] === "tips") return renderTips();
+  if (parts[0] === "help") return renderHelp();
   if (parts[0] === "e" && parts[1]) {
     if (S && S.id === parts[1] && parts[2] && !params.get("m")) { if (+parts[2] !== S.n) { S.n = +parts[2]; renderQuestion(); } return; }
     if (params.get("m") === "p" && S && S.id === parts[1]) { S.mode = "practice"; S.n = +parts[2] || S.n; stopTimer(); renderExamShell(); return; }

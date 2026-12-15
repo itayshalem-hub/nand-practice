@@ -269,3 +269,21 @@ span.ov{text-decoration:overline}
 #tricks{margin-top:40px;padding-top:24px;border-top:2px solid var(--line, #ddd)}
 #tricks h2{margin:0}
 #tricks + .tips .tip{border-right-color:var(--num);background:#fdf5ec}
+.help{display:grid;gap:26px;max-width:78ch}
+.hs h2{margin:0 0 8px;font-size:1.25rem}
+.hs p{margin:0 0 8px;line-height:1.7}
+.hs ul,.hs ol{margin:0 0 8px;padding-inline-start:22px;line-height:1.7}
+.hs li{margin-bottom:6px}
+.steps{counter-reset:s;list-style:none;padding:0 !important;display:grid;gap:10px}
+.steps li{counter-increment:s;position:relative;padding:12px 16px 12px 16px;padding-inline-start:52px;background:var(--mint);border-radius:12px;margin:0}
+.steps li::before{content:counter(s);position:absolute;inset-inline-start:14px;top:11px;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:700}
+.cmp{width:100%;border-collapse:collapse;margin:4px 0 10px;font-size:.95rem}
+.cmp th,.cmp td{border:1px solid var(--line);padding:8px 10px;text-align:start;vertical-align:top}
+.cmp thead th{background:var(--soft)}
+.cmp tbody th{background:var(--soft);white-space:nowrap}
+.parts{margin:0;display:grid;gap:10px}
+.parts dt{font-weight:700}
+.parts dd{margin:2px 0 0;line-height:1.7;color:var(--ink)}
+.hs .ok{color:var(--ok);font-weight:600}.hs .bad{color:var(--bad);font-weight:600}
+.hs .st{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.85rem}
+@media (max-width:600px){.cmp{font-size:.85rem}.cmp th,.cmp td{padding:6px}}
