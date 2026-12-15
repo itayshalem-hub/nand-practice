@@ -105,7 +105,7 @@ function paint(src, lang) {
 
 /* ---------- header ---------- */
 function header(opts = {}) {
-  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "תרגול לפי נושא", "recurring"], ["#/tips", "טיפים", "tips"], ["#/help", "איך משתמשים", "help"]];
+  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "תרגול לפי נושא", "recurring"], ["#/tips", "טיפים", "tips"], ["#/tricks", "טריקים", "tricks"], ["#/help", "איך משתמשים", "help"]];
   return `<header>
     <a class="brand" href="#/"><span>נאנד</span> לתרגול</a>
     ${opts.crumb ? `<span class="crumb">${opts.crumb}</span>` : `<nav class="navtop" aria-label="ניווט">${nav.map(([h, t, k]) => `<a href="${h}" ${opts.active === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`}
@@ -232,16 +232,21 @@ function renderRecurring() {
 }
 
 /* ---------- tips ---------- */
+function tipSec(t) {
+  return `<section class="tip"><h3>${esc(t.title)}</h3>${t.html}
+      ${t.refs && t.refs.length ? `<div class="refs">${t.refs.map(r => { const c = catOf(r[0]); return c ? `<a href="#/e/${r[0]}/${r[1]}?m=p">${esc(c.lecturer.split(" ").pop())} ${esc(examTitle(c))}, שאלה ${r[1]}</a>` : ""; }).join("")}</div>` : ""}</section>`;
+}
 function renderTips() {
   document.title = "טיפים · נאנד לתרגול";
-  const tips = window.N2T_TIPS || [], tricks = window.N2T_TRICKS || [];
-  const sec = t => `<section class="tip"><h3>${esc(t.title)}</h3>${t.html}
-      ${t.refs && t.refs.length ? `<div class="refs">${t.refs.map(r => { const c = catOf(r[0]); return c ? `<a href="#/e/${r[0]}/${r[1]}?m=p">${esc(c.lecturer.split(" ").pop())} ${esc(examTitle(c))}, שאלה ${r[1]}</a>` : ""; }).join("")}</div>` : ""}</section>`;
   app.innerHTML = header({ active: "tips" }) + `<div class="page">
-    <div class="hero"><h1>טיפים ולקחים ממבחני עבר</h1><p>דברים שחוזרים במבחנים, וטעויות שסטודנטים עשו בהם. כל טיפ מקושר לשאלות שבהן הוא רלוונטי. נכתב על ידי Claude מתוך המבחנים והפתרונות.</p></div>
-    <div class="tips">${tips.map(sec).join("")}</div>
-    ${tricks.length ? `<div class="hero" id="tricks"><h2>טריקים שחוזרים בשאלות</h2><p>מלכודות ותשובות שמופיעות שוב ושוב, מכל המרצים. נאספו מתוך התשובות הנכונות במבחני העבר.</p></div>
-    <div class="tips">${tricks.map(sec).join("")}</div>` : ""}</div>`;
+    <div class="hero"><h1>טיפים ולקחים ממבחני עבר</h1><p>איך בנוי המבחן ומה כדאי לדעת לכל סוג שאלה. כל טיפ מקושר לשאלות שבהן הוא רלוונטי. למלכודות שחוזרות בשאלות יש עמוד נפרד: <a href="#/tricks">טריקים</a>. נכתב על ידי Claude מתוך המבחנים והפתרונות.</p></div>
+    <div class="tips">${(window.N2T_TIPS || []).map(tipSec).join("")}</div></div>`;
+}
+function renderTricks() {
+  document.title = "טריקים · נאנד לתרגול";
+  app.innerHTML = header({ active: "tricks" }) + `<div class="page">
+    <div class="hero"><h1>טריקים שחוזרים בשאלות</h1><p>מלכודות ותשובות שמופיעות שוב ושוב, מכל המרצים, ומה צריך לזכור כדי לא ליפול בהן. כל טריק מקושר לשאלות שבהן הוא מופיע. נאספו על ידי Claude מתוך התשובות הנכונות במבחני העבר.</p></div>
+    <div class="tips tricks">${(window.N2T_TRICKS || []).map(tipSec).join("")}</div></div>`;
 }
 
 /* ---------- help ---------- */
@@ -761,6 +766,7 @@ function route() {
   if (parts[0] === "recurring") return renderRecurring();
   if (parts[0] === "tips") return renderTips();
   if (parts[0] === "help") return renderHelp();
+  if (parts[0] === "tricks") return renderTricks();
   if (parts[0] === "e" && parts[1]) {
     if (S && S.id === parts[1] && parts[2] && !params.get("m")) { if (+parts[2] !== S.n) { S.n = +parts[2]; renderQuestion(); } return; }
     if (params.get("m") === "p" && S && S.id === parts[1]) { S.mode = "practice"; S.n = +parts[2] || S.n; stopTimer(); renderExamShell(); return; }

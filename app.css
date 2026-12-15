@@ -268,7 +268,7 @@ span.ov{text-decoration:overline}
 .reveal{display:flex;justify-content:flex-start;margin:4px 0}
 #tricks{margin-top:40px;padding-top:24px;border-top:2px solid var(--line, #ddd)}
 #tricks h2{margin:0}
-#tricks + .tips .tip{border-right-color:var(--num);background:#fdf5ec}
+.tricks .tip{border-right-color:var(--num);background:#fdf5ec}
 .help{display:grid;gap:26px;max-width:78ch}
 .hs h2{margin:0 0 8px;font-size:1.25rem}
 .hs p{margin:0 0 8px;line-height:1.7}
