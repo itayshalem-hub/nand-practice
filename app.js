@@ -20,7 +20,7 @@ const K = (ns, id, n, what) => `n2t:${ns}:${id}:q${n}:${what}`;
 function ask(text, yes, no) {
   return new Promise(res => {
     const ov = document.createElement("div"); ov.className = "start"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
-    ov.innerHTML = `<div class="card"><h2 style="font-size:24px">${esc(text)}</h2><div class="go2"><button class="btn go" data-a="1">${esc(yes)}</button><button class="ghost" data-a="0">${esc(no || "ביטול")}</button></div></div>`;
+    ov.innerHTML = `<div class="card"><h2 style="font-size:24px">${esc(text)}</h2><div class="go2"><button class="btn go" data-a="1">${esc(yes)}</button>${no === null ? "" : `<button class="ghost" data-a="0">${esc(no || "ביטול")}</button>`}</div></div>`;
     ov.addEventListener("click", e => { const b = e.target.closest("button[data-a]"); if (!b) return; ov.remove(); res(b.dataset.a === "1"); });
     document.body.append(ov); ov.querySelector("button").focus();
   });
@@ -287,6 +287,7 @@ function renderExamShell() {
     <button class="allbtn" id="openAll" aria-controls="drawer" aria-expanded="false">כל השאלות <b id="cnt"></b></button>
     <span id="timer" ${S.mode === "exam" ? "" : "hidden"}></span>
     ${S.mode === "exam" ? `<button class="finish" id="finish">סיום המבחן</button>` : ""}
+    ${S.mode === "practice" ? `<button class="finish" id="submitAll">הגשת כל השאלות</button>` : ""}
     ${S.mode === "review" ? `<span class="badge">מעבר על המבחן</span><button class="ghost" id="toPractice">חזרה לתרגול</button>` : `<div class="seg" role="group" aria-label="מצב">
       <button id="mPractice" aria-pressed="${S.mode === "practice"}">תרגול חופשי</button>
       <button id="mExam" aria-pressed="${S.mode === "exam"}">מבחן מלא</button></div>`}`;
@@ -304,6 +305,7 @@ function renderExamShell() {
   if ($("openAll")) { $("openAll").onclick = () => drawer(true); $("closeAll").onclick = () => drawer(false); $("ovl").onclick = () => drawer(false); }
   $("ql").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) { drawer(false); go(+b.dataset.n); } });
   if ($("mPractice")) { $("mPractice").onclick = () => showStart("practice"); $("mExam").onclick = () => showStart("exam"); }
+  if ($("submitAll")) $("submitAll").onclick = submitAll;
   if ($("finish")) $("finish").onclick = async () => { if (await ask("לסיים את המבחן ולראות ציון?", "סיום המבחן", "המשך לפתור")) finishExam(); };
   if ($("toPractice")) $("toPractice").onclick = () => { S.mode = "practice"; renderExamShell(); };
   renderQuestion();
@@ -687,6 +689,25 @@ function startTimer() {
   };
   f(); timerId = setInterval(f, 1000);
 }
+// practice: submit every answered question that wasn't submitted yet
+async function submitAll() {
+  const todo = qs().filter(gradable).filter(q => !stOf(q)?.sub && store.get(K("p", S.id, q.n, "ans")) !== null);
+  if (!todo.length) { await ask("אין שאלות שענית עליהן ועוד לא הגשת.", "הבנתי", null); return; }
+  if (!(await ask(`להגיש עכשיו ${todo.length} שאלות שענית עליהן ועוד לא הגשת?`, "הגשה", "ביטול"))) return;
+  let ok = 0, part = 0, self = 0;
+  for (const q of todo) {
+    const ans = store.get(K("p", S.id, q.n, "ans"));
+    if (isSelfGraded(q)) { saveState(q, 0, { pending: true }); self++; continue; }
+    let frac = 0;
+    if (q.kind === "code") { const r = []; for (const t of q.code.tests) { try { const o = await runOne(q, ans, t); r.push(o.ok && cmpOut(o.log, t).pass); } catch (e) { r.push(false); } } frac = r.filter(x => x).length / r.length; saveState(q, frac, { n: q.code.tests.length }); }
+    else { let v = ans; if (q.kind === "mc" || q.kind === "multi" || q.kind === "blanks" || q.kind === "order") { try { v = JSON.parse(ans); } catch (e) {} } frac = grade(q, v); saveState(q, frac); }
+    if (frac >= 1) ok++; else if (frac > 0) part++;
+  }
+  renderQuestion();
+  const n = todo.length - self;
+  await ask(`הוגשו ${todo.length} שאלות.${n ? ` ${ok} מתוך ${n} נכונות${part ? `, ${part} נכונות חלקית` : ""}.` : ""}${self ? ` ${self} שאלות פתוחות מחכות שתשוו לפתרון ותסמנו אם צדקתם.` : ""} הפתרונות נפתחים בכל שאלה בלחיצה על "הצגת הפתרון".`, "הבנתי", null);
+}
+
 async function finishExam(timeUp) {
   stopTimer();
   const gq = qs().filter(gradable);
