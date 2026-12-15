@@ -629,6 +629,14 @@ function answerKeyHtml(q) {
   return "";
 }
 
+function fullHtml(t) {
+  return t.split("\n").map(l => {
+    const m = l.match(/^(התשובה[^:]{0,30}|למה[^:]{0,40}|איך הפתרון עובד[^:]{0,30}|מה הטסטים בודקים|הערה|דוגמה[^:]{0,20}):(.*)$/);
+    if (m) return `<p><b>${esc(m[1])}:</b>${esc(m[2])}</p>`;
+    if (/^\s*[-•]\s/.test(l)) return `<p class="li">${esc(l.replace(/^\s*[-•]\s/, ""))}</p>`;
+    return `<p>${esc(l)}</p>`;
+  }).join("");
+}
 function solsHtml(q, withKey) {
   const s = q.sol || {}, out = [];
   if (withKey && q.kind !== "code") { const k = answerKeyHtml(q); if (k && !(q.incomplete && !q.answer && !q.correct)) out.push(`<div class="sol"><h2>התשובה</h2>${k}</div>`); }
@@ -638,6 +646,7 @@ function solsHtml(q, withKey) {
   if (s.student && (s.student.code || s.student.html)) out.push(block("stu", "תשובת סטודנט", "מהמבחן שנסרק, כפי שנבדק אז", s.student, s.student.verdict));
   if (s.mine && (s.mine.code || s.mine.html)) out.push(block("mine", "פתרון של Claude", "בעירבון מוגבל: נכתב על ידי Claude כי לא היה פתרון מלא ונכון בקובץ" + (s.mine.note && s.mine.note !== "בעירבון מוגבל" ? ` · ${esc(s.mine.note)}` : ""), s.mine));
   if (q.explain) out.push(`<div class="sol"><h2>הרעיון</h2><div class="html expl">${q.explain}</div></div>`);
+  if (q.full) out.push(`<details class="sol full"><summary>הסבר מלא, צעד אחר צעד</summary><div class="fullx">${fullHtml(q.full)}</div></details>`);
   return out.join("") || `<p class="crumb">אין פתרון בקובץ לשאלה הזאת.</p>`;
 }
 function offerSolutions(q) {
