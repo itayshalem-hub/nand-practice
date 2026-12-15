@@ -170,7 +170,7 @@ function renderHome() {
       <div class="tags">${tags.join("")}</div>
       ${allInc ? `<div class="pct"><span>רק התשובות של המרצה, בלי נוסח השאלות</span></div>` : `
       <div class="bar" title="הוגשו ${p.sub} מתוך ${p.total}"><i class="g" style="width:${100 * p.ok / p.total}%"></i><i class="s" style="width:${100 * (p.sub - p.ok) / p.total}%"></i></div>
-      <div class="pct"><span>הגשת <b>${pct}%</b> · ${p.ok} נכונות</span><span>${last ? `מבחן מלא: ${Math.round(last.score)}` : ""}</span></div>`}
+      <div class="pct"><span>הגשת <b>${pct}%</b> · ${p.ok} נכונות</span><span>${last ? (p.hist.length >= 2 ? `${p.hist.length} מבחנים מלאים · אחרון ${Math.round(last.score)}` : `מבחן מלא: ${Math.round(last.score)}`) : ""}</span></div>`}
     </a>`;
   };
   draw();
@@ -268,6 +268,7 @@ function ns() { return S.mode === "exam" || S.mode === "review" ? "x" : "p"; }
 function qs() { return S.e.questions; }
 function curQ() { return qs().find(q => q.n === S.n); }
 function stOf(q) { return store.json(K(ns(), S.id, q.n, "st"), null); }
+const timesTxt = n => n >= 2 ? `הגשת ${n} פעמים` : "";
 function statusOf(q) {
   if (q.incomplete) return ["רק פתרון", ""];
   const st = stOf(q);
@@ -321,9 +322,10 @@ function renderCounts() {
   const st = qs().map(statusOf);
   const sub = gq.filter(q => stOf(q)?.sub).length;
   const ok = gq.filter(q => (stOf(q)?.frac || 0) >= 1 && stOf(q)?.sub).length;
-  $("ql").innerHTML = qs().map((q, i) => `<li class="${q.n === S.n ? "cur" : ""}"><button data-n="${q.n}"><span class="num">${q.n}</span><span class="nm">${esc(q.topic)}<small>${q.points != null ? q.points + " נקודות · " : ""}${esc(badgeOf(q))}</small></span>${st[i][0] ? `<span class="st ${st[i][1]}">${st[i][0]}</span>` : ""}</button></li>`).join("");
+  $("ql").innerHTML = qs().map((q, i) => `<li class="${q.n === S.n ? "cur" : ""}"><button data-n="${q.n}"><span class="num">${q.n}</span><span class="nm">${esc(q.topic)}<small>${q.points != null ? q.points + " נקודות · " : ""}${esc(badgeOf(q))}${S.mode === "practice" && (stOf(q)?.cnt || 0) >= 2 ? " · " + timesTxt(stOf(q).cnt) : ""}</small></span>${st[i][0] ? `<span class="st ${st[i][1]}">${st[i][0]}</span>` : ""}</button></li>`).join("");
   $("sSub").textContent = sub; $("sOk").textContent = S.mode === "exam" ? "–" : ok; $("sLeft").textContent = gq.length - sub;
   if ($("cnt")) $("cnt").textContent = `${sub}/${gq.length}`;
+  if ($("times") && S.mode === "practice") $("times").textContent = timesTxt(stOf(curQ())?.cnt || 0);
   $("legend").textContent = S.mode === "exam" ? "במצב מבחן רואים רק מה הוגש. הציון יופיע בסוף." : "נכונה = כל הטסטים עברו, או שהתשובה תואמת. התשובות נשמרות בדפדפן שלך.";
   app.querySelectorAll(".strip button").forEach(b => { b.toggleAttribute("aria-current", +b.dataset.n === S.n); if (+b.dataset.n === S.n) b.setAttribute("aria-current", "true"); });
 }
@@ -362,7 +364,7 @@ function renderQuestion() {
   const srcLine = [`מתוך ${S.c.lecturer === "Claude" ? "מבחן שכתב Claude בסגנון של יצחק וקנין" : `המבחן של ${S.c.lecturer}`}, ${examTitle(S.c)}.`];
   if (q.kind === "code") srcLine.push("הטסטים נכתבו על ידי Claude, והתוצאות הצפויות שלהם חושבו מהפתרון המלא.");
   main.innerHTML = `<section class="sheet">
-      <div class="kicker"><span class="badge">${esc(badgeOf(q))}</span><span>${esc(q.topic)}</span>${q.points != null ? `<span class="pts">${q.points} נקודות</span>` : ""}</div>
+      <div class="kicker"><span class="badge">${esc(badgeOf(q))}</span><span>${esc(q.topic)}</span><span id="times">${S.mode === "practice" ? timesTxt(stOf(q)?.cnt || 0) : ""}</span>${q.points != null ? `<span class="pts">${q.points} נקודות</span>` : ""}</div>
       <h1>שאלה ${q.n}</h1>
       ${q.incomplete ? `<p class="note warn">בקובץ המקורי יש רק את הפתרון של המרצה לשאלה הזאת, בלי הנוסח המלא שלה.</p>` : ""}
       <div class="prompt">${promptHtml(q)}</div>
@@ -390,7 +392,10 @@ function msgBox(el, text, cls, frac) {
 }
 
 function saveState(q, frac, extra = {}) {
-  store.set(K(ns(), S.id, q.n, "st"), JSON.stringify({ sub: true, frac, at: Date.now(), ...extra }));
+  const prev = stOf(q);
+  // count real submissions; a self-grade after a submission is not a new one
+  const cnt = (prev && prev.sub ? (prev.cnt || 1) : 0) + (extra.self !== undefined ? 0 : 1);
+  store.set(K(ns(), S.id, q.n, "st"), JSON.stringify({ sub: true, frac, at: Date.now(), ...extra, cnt: Math.max(1, cnt) }));
   renderCounts();
 }
 
@@ -626,7 +631,7 @@ function showStart(pref) {
     <div class="facts"><span>${q.length} שאלות</span>${pts ? `<span>${pts} נקודות</span>` : ""}${q.some(x => x.sol?.lecturer) ? "<span>פתרונות מרצה</span>" : ""}${q.some(x => x.kind === "code") ? "<span>טסטים בסימולטור</span>" : ""}${S.c.scanned ? "<span>שאלות מתוך סריקה</span>" : ""}</div>
     <div class="prog"><h3>ההתקדמות שלך במבחן הזה</h3><div class="segs">${segs}</div>
       <p>${sub ? `הגשת ${sub} מתוך ${gq.length} שאלות (${Math.round(100 * sub / gq.length)}%), ${ok} מהן נכונות.` : "עוד לא הגשת אף שאלה במבחן הזה."}</p>
-      <p>${hist.length ? `מבחנים מלאים: ${hist.slice(-3).map(h => `${Math.round(h.score)}/${h.max}`).join(", ")}` : "עוד לא עשית את המבחן הזה במצב מבחן מלא."}</p></div>
+      <p>${hist.length ? `${hist.length >= 2 ? `עשית את המבחן הזה ${hist.length} פעמים במצב מבחן מלא. ` : ""}ציונים אחרונים: ${hist.slice(-3).map(h => `${Math.round(h.score)}/${h.max}`).join(", ")}` : "עוד לא עשית את המבחן הזה במצב מבחן מלא."}</p></div>
     <div class="pick"><h3>איך לפתור?</h3><div class="opts">
       <button class="opt" data-m="practice" aria-pressed="${pick.m === "practice"}"><b>תרגול חופשי</b><span>עוברים בין שאלות כרצונך, מריצים טסטים, ואחרי כל הגשה רואים את הפתרון.</span></button>
       <button class="opt" data-m="exam" aria-pressed="${pick.m === "exam"}"><b>מבחן מלא</b><span>כמו במבחן האמיתי: טיימר, רק הטסטים הבסיסיים, וציון ופתרונות בסוף. מתחילים מדף נקי.</span>

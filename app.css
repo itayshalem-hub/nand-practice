@@ -246,3 +246,4 @@ span.ov{text-decoration:overline}
 .tip .refs a:hover{border-color:var(--teal)}
 .foot2{font-size:13px;color:var(--mute);text-align:center;padding:24px 16px;border-top:1px solid var(--line)}
 @media(max-width:700px){.brand{font-size:19px}header{gap:8px 10px}.seg button{padding:6px 10px}}
+#times:empty{display:none}
