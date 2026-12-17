@@ -109,7 +109,8 @@ function header(opts = {}) {
   return `<header>
     <a class="brand" href="#/"><span>נאנד</span> לתרגול</a>
     ${opts.crumb ? `<span class="crumb">${opts.crumb}</span>` : `<nav class="navtop" aria-label="ניווט">${nav.map(([h, t, k]) => `<a href="${h}" ${opts.active === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`}
-    <span class="sp"></span>${opts.right || ""}</header>`;
+    <span class="sp"></span>${opts.right || ""}</header>
+  <aside class="ainote" role="note"><b>האתר נבנה בעזרת AI.</b> השאלות, הפתרונות וההסברים הוכנו בעזרת בינה מלאכותית, ועלולות להיות בהם טעויות, לכן כדאי לבדוק מול חומרי הקורס. גם מבנה המבחן האמיתי עשוי להיות שונה.</aside>`;
 }
 
 /* ---------- progress ---------- */

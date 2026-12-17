@@ -297,3 +297,6 @@ details.full[open]>summary::before{content:"− "}
 .fullx p{margin:0 0 6px;unicode-bidi:plaintext}
 .fullx p.li{padding-inline-start:16px;position:relative}
 .fullx p.li::before{content:"•";position:absolute;inset-inline-start:2px}
+
+.ainote{margin:0;padding:12px max(3vw,16px);background:#fff6e0;border-bottom:1px solid #f0dca8;border-right:5px solid #c98a00;color:#4a3a12;font-size:15.5px;line-height:1.55}
+.ainote b{color:#7a5200;font-weight:700;margin-inline-end:4px}
