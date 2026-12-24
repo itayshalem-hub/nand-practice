@@ -105,12 +105,12 @@ function paint(src, lang) {
 
 /* ---------- header ---------- */
 function header(opts = {}) {
-  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "תרגול לפי נושא", "recurring"], ["#/tips", "טיפים", "tips"], ["#/tricks", "טריקים", "tricks"], ["#/help", "איך משתמשים", "help"]];
+  const nav = [["#/", "מבחנים", "home"], ["#/recurring", "תרגול לפי נושא", "recurring"], ["#/tips", "טיפים", "tips"], ["#/tricks", "טריקים", "tricks"], ["#/help", "איך משתמשים", "help"], ["#/feedback", "משוב", "feedback"]];
   return `<header>
     <a class="brand" href="#/"><span>נאנד</span> לתרגול</a>
     ${opts.crumb ? `<span class="crumb">${opts.crumb}</span>` : `<nav class="navtop" aria-label="ניווט">${nav.map(([h, t, k]) => `<a href="${h}" ${opts.active === k ? 'aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`}
     <span class="sp"></span>${opts.right || ""}</header>
-  <aside class="ainote" role="note"><b>האתר נבנה בעזרת AI.</b> השאלות, הפתרונות וההסברים הוכנו בעזרת בינה מלאכותית, ועלולות להיות בהם טעויות, לכן כדאי לבדוק מול חומרי הקורס. גם מבנה המבחן האמיתי עשוי להיות שונה.</aside>`;
+  <aside class="ainote" role="note"><b>האתר נבנה בעזרת AI.</b> השאלות, הפתרונות וההסברים הוכנו בעזרת בינה מלאכותית, ועלולות להיות בהם טעויות, לכן כדאי לבדוק מול חומרי הקורס. גם מבנה המבחן האמיתי עשוי להיות שונה. <a class="ainote-fb" href="#/feedback">מצאתם טעות? אשמח לשמוע</a></aside>`;
 }
 
 /* ---------- progress ---------- */
@@ -256,6 +256,16 @@ function renderHelp() {
   app.innerHTML = header({ active: "help" }) + `<div class="page">
     <div class="hero"><h1>איך משתמשים באתר</h1><p>כל מה שצריך לדעת כדי להתחיל, והסבר על כל חלק באתר.</p></div>
     <div class="help">${window.N2T_HELP || ""}</div></div>`;
+}
+
+/* ---------- feedback ---------- */
+const FEEDBACK_FORM = "https://docs.google.com/forms/d/e/1FAIpQLScgt7zf40N59IDkZ9dOXVesjBcbFZsvcCj2isx-fDyQkziVew/viewform";
+function renderFeedback() {
+  document.title = "משוב · נאנד לתרגול";
+  app.innerHTML = header({ active: "feedback" }) + `<div class="page">
+    <div class="hero"><h1>משוב על האתר</h1><p>מצאתם טעות בשאלה או בפתרון, יש לכם הערה או רעיון לשיפור? אשמח מאוד לשמוע. כל הערה עוזרת לשפר את האתר לכל מי שמתרגל בו.</p><p class="fb-note">אפשר להשאיר שם וטלפון או מייל אם תרצו שאחזור אליכם, ואפשר גם לשלוח בלי שם.</p></div>
+    <div class="fbbox"><iframe src="${FEEDBACK_FORM}?embedded=true" title="טופס משוב" loading="lazy">טוען…</iframe></div>
+    <p class="fb-alt">הטופס לא נטען? <a href="${FEEDBACK_FORM}" target="_blank" rel="noopener">פתחו אותו בחלון חדש</a>.</p></div>`;
 }
 
 /* ---------- exam page ---------- */
@@ -427,6 +437,13 @@ function afterSubmit(q, frac, okText) {
 
 /* --- code questions --- */
 const PAIRS = { "(": ")", "[": "]", "{": "}", '"': '"' }, CLOSERS = ")]}\"";
+/* basic word completion (under the auto-complete toggle) */
+const AC_WORDS = {
+  hdl: "CHIP IN OUT PARTS BUILTIN CLOCKED true false Nand Not And Or Xor Mux DMux Not16 And16 Or16 Mux16 Or8Way Mux4Way16 Mux8Way16 DMux4Way DMux8Way HalfAdder FullAdder Add16 Inc16 ALU Bit Register RAM8 RAM64 RAM512 RAM4K RAM16K PC DFF ARegister DRegister ROM32K Screen Keyboard Memory CPU in out sel load address inc reset zx nx zy ny no zr ng",
+  asm: "SP LCL ARG THIS THAT SCREEN KBD R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R13 R14 R15 AM AD MD AMD JGT JEQ JGE JLT JNE JLE JMP",
+  vm: KW.vm,
+  jack: KW.jack + " Math Memory Screen Output Keyboard String Array Sys multiply divide sqrt abs min max alloc deAlloc peek poke drawPixel drawLine drawRectangle drawCircle setColor clearScreen printString printInt printChar println backSpace moveCursor readInt readLine readChar keyPressed length charAt setCharAt appendChar eraseLastChar intValue setInt newLine doubleQuote dispose halt wait error",
+};
 function renderCode(q, ide) {
   const c = q.code, key = K(ns(), S.id, q.n, "ans");
   const starter = c.starter || "";
@@ -434,8 +451,8 @@ function renderCode(q, ide) {
   const vis = c.tests.filter(t => t.visible), hid = c.tests.filter(t => !t.visible);
   const extraFiles = Object.entries(c.extra || {}).filter(([n]) => n !== "Main" || q.lang !== "jack");
   ide.innerHTML = `
-    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<label class="chk ac" title="סגירת סוגריים ומרכאות אוטומטית"><input type="checkbox" id="ac" ${store.get("n2t:ac") === "1" ? "checked" : ""}> השלמה אוטומטית</label><button class="ghost" id="reset">איפוס התשובה</button>`}</div>
-    <div class="code"><div class="gut" id="gut" aria-hidden="true">1</div>
+    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<label class="chk ac" title="סגירת סוגריים ומרכאות והצעות להשלמת מילים"><input type="checkbox" id="ac" ${store.get("n2t:ac") === "1" ? "checked" : ""}> השלמה אוטומטית</label><button class="ghost" id="reset">איפוס התשובה</button>`}</div>
+    <div class="code"><div class="gut" id="gut" aria-hidden="true">1</div><ul class="acpop" id="acpop" role="listbox" hidden></ul>
       <div class="wrap"><pre id="hl" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="קוד ${esc(LANG[q.lang])}" ${ro ? "readonly" : ""}></textarea></div></div>
     ${extraFiles.length ? `<details class="extra-files"><summary>קבצים נוספים שהשאלה נותנת (${extraFiles.map(([n]) => esc(n)).join(", ")})</summary>${extraFiles.map(([n, s]) => `<pre>${paint(s, q.lang)}</pre>`).join("")}</details>` : ""}
     <div class="act">
@@ -454,6 +471,57 @@ function renderCode(q, ide) {
   draw();
   code.addEventListener("input", () => { draw(); sync(); save(); });
   code.addEventListener("scroll", sync);
+  /* word completion */
+  const pop = $("acpop");
+  let acList = [], acSel = 0, acStart = 0;
+  const vocab = () => {
+    const set = new Set((AC_WORDS[q.lang] || "").split(" ").filter(Boolean));
+    const src = code.value + "\n" + extraFiles.map(([, t]) => t).join("\n");
+    for (const w of src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, " ").match(/[A-Za-z_$][\w$]{2,}/g) || []) set.add(w);
+    return [...set];
+  };
+  const acHide = () => { pop.hidden = true; acList = []; };
+  const acPick = i => {
+    const w = acList[i]; if (!w) return;
+    const s0 = code.selectionStart;
+    code.setRangeText(w, acStart, s0, "end");
+    acHide(); draw(); sync(); save(); code.focus();
+  };
+  const acDraw = () => { pop.innerHTML = acList.map((w, i) => `<li role="option" data-i="${i}" ${i === acSel ? 'aria-selected="true"' : ""}>${esc(w)}</li>`).join(""); };
+  const acShow = () => {
+    const on = $("ac") && $("ac").checked;
+    const s0 = code.selectionStart;
+    if (!on || ro || s0 !== code.selectionEnd) return acHide();
+    const before = code.value.slice(0, s0), m = before.match(/[A-Za-z_$][\w$]*$/);
+    if (!m || m[0].length < 2 || /[\w$]/.test(code.value[s0] || "") || /\/\/[^\n]*$/.test(before)) return acHide();
+    const pre = m[0], low = pre.toLowerCase();
+    const all = vocab().filter(w => w !== pre && w.toLowerCase().startsWith(low));
+    all.sort((a, b) => (b.startsWith(pre) - a.startsWith(pre)) || a.length - b.length || a.localeCompare(b));
+    acList = all.slice(0, 6);
+    if (!acList.length) return acHide();
+    acSel = 0; acStart = s0 - pre.length; acDraw();
+    const cs = getComputedStyle(code), fs = parseFloat(cs.fontSize) || 15; let lh = parseFloat(cs.lineHeight) || 1.65; if (lh < 5) lh *= fs;
+    const probe = document.createElement("span"); probe.textContent = "0000000000"; probe.style.cssText = `font:${cs.font};position:absolute;visibility:hidden;white-space:pre`;
+    document.body.appendChild(probe); const cw = probe.getBoundingClientRect().width / 10; probe.remove();
+    const lines = before.split("\n"), line = lines.length - 1, col = lines[line].replace(/\t/g, "    ").length - pre.length;
+    const wrap = code.parentElement;
+    pop.style.left = Math.max(0, wrap.offsetLeft + parseFloat(cs.paddingLeft) + col * cw - code.scrollLeft) + "px";
+    pop.style.top = (parseFloat(cs.paddingTop) + (line + 1) * lh - code.scrollTop + 2) + "px";
+    pop.hidden = false;
+  };
+  code.addEventListener("input", e => { if (e.inputType && !/^insert(Text|CompositionText)?$|^deleteContentBackward$/.test(e.inputType)) return acHide(); acShow(); });
+  code.addEventListener("blur", () => setTimeout(acHide, 150));
+  code.addEventListener("scroll", acHide);
+  code.addEventListener("click", acHide);
+  pop.addEventListener("pointerdown", e => { const li = e.target.closest("li"); if (li) { e.preventDefault(); acPick(+li.dataset.i); } });
+  code.addEventListener("keydown", e => {
+    if (pop.hidden || !acList.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); acSel = (acSel + (e.key === "ArrowDown" ? 1 : acList.length - 1)) % acList.length; acDraw(); }
+    else if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); acPick(acSel); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); acHide(); }
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") acHide();
+    else if (e.key.length === 1 && !/[\w$]/.test(e.key)) acHide();
+  });
   code.addEventListener("keydown", e => {
     if (ro) return;
     if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); code.setRangeText("    ", code.selectionStart, code.selectionEnd, "end"); draw(); save(); }
@@ -474,7 +542,7 @@ function renderCode(q, ide) {
     }
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); $("run").click(); }
   });
-  if ($("ac")) $("ac").onchange = e => { store.set("n2t:ac", e.target.checked ? "1" : "0"); code.focus(); };
+  if ($("ac")) $("ac").onchange = e => { store.set("n2t:ac", e.target.checked ? "1" : "0"); if (!e.target.checked) acHide(); code.focus(); };
   if ($("reset")) $("reset").onclick = async () => { if (code.value !== starter && !(await ask("למחוק את התשובה ולחזור לשלד?", "מחיקה"))) return; code.value = starter; draw(); store.del(key); $("res").innerHTML = ""; msgBox($("msg"), ""); };
   $("run").onclick = () => runTests(q, code.value, $("more") && $("more").checked ? c.tests : vis);
   if ($("submit")) $("submit").onclick = async () => {
@@ -777,6 +845,7 @@ function route() {
   if (parts[0] === "tips") return renderTips();
   if (parts[0] === "help") return renderHelp();
   if (parts[0] === "tricks") return renderTricks();
+  if (parts[0] === "feedback") return renderFeedback();
   if (parts[0] === "e" && parts[1]) {
     if (S && S.id === parts[1] && parts[2] && !params.get("m")) { if (+parts[2] !== S.n) { S.n = +parts[2]; renderQuestion(); } return; }
     if (params.get("m") === "p" && S && S.id === parts[1]) { S.mode = "practice"; S.n = +parts[2] || S.n; stopTimer(); renderExamShell(); return; }

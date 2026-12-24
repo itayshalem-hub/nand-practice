@@ -300,3 +300,11 @@ details.full[open]>summary::before{content:"− "}
 
 .ainote{margin:0;padding:12px max(3vw,16px);background:#fff6e0;border-bottom:1px solid #f0dca8;border-right:5px solid #c98a00;color:#4a3a12;font-size:15.5px;line-height:1.55}
 .ainote b{color:#7a5200;font-weight:700;margin-inline-end:4px}
+.ainote-fb{color:#7a5200;font-weight:500;white-space:nowrap}
+.fb-note{color:var(--mute);font-size:15.5px}
+.fbbox{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--soft);max-width:760px}
+.fbbox iframe{display:block;width:100%;height:1150px;border:0;background:#fff}
+.fb-alt{font-size:15px;color:var(--mute);margin-top:12px}
+.acpop{position:absolute;z-index:5;margin:0;padding:4px;list-style:none;background:#fff;border:1px solid #c9ced5;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:140px;max-width:280px;font:14px/1.4 "JetBrains Mono",monospace;direction:ltr;text-align:left}
+.acpop li{padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acpop li[aria-selected=true],.acpop li:hover{background:var(--mint);color:var(--tealD)}
