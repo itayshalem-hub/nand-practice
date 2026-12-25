@@ -16,7 +16,7 @@ window.N2T_TIPS = [
  },
  {
   "title": "ייצוג במשלים ל־2",
-  "html": "<ul><li><code>-x</code> הוא <code>!x + 1</code>. הטווח ב־16 ביט הוא ‎-32768 עד 32767.</li>\n<li>‎-1 הוא 16 אחדות, ולכן <code>true</code> ב־Hack ו־Jack הוא ‎-1.</li>\n<li>בשאלות על ביט מסוים של תוצאה, תנסו כמה ערכים קטנים ושליליים לפני שאתם מסמנים. שאלה 2 היא בדרך כלל עם כמה תשובות נכונות.</li></ul>",
+  "html": "<ul><li><code>-x</code> הוא <code>!x + 1</code>. הטווח ב־16 ביט הוא ‎-32768 עד 32767.</li>\n<li>‎-1 הוא 16 אחדות, ולכן <code>true</code> ב־Hack ו־Jack הוא ‎-1.</li>\n<li>בשאלות על ביט מסוים של תוצאה, תנסו כמה ערכים קטנים ושליליים לפני שאתם מסמנים. שאלה 2 היא בדרך כלל עם כמה תשובות נכונות.</li>\n<li>בגלישה התוצאה מסתובבת: המספר הגדול ביותר פחות הקטן ביותר יוצא ‎-1, והשלילה של הקטן ביותר (‎-32768 ב־16 ביט) מחזירה אותו עצמו.</li>\n<li>השוואה לפי ng: החיסור <code>x-y</code> לא גולש כשלשני המספרים אותו סימן. כשהסימנים שונים הוא יכול לגלוש, ואז ng מראה את ההפך.</li>\n<li>קיטום לביט אחד פחות שומר על הערך רק כששני הביטים העליונים שווים, כלומר XNOR שלהם.</li>\n<li>בבדיקת טווח, כמו ‎-3 ≤ X ≤ 3, כותבים את המספרים שבטווח בבינארי ומחפשים מה משותף לביטים העליונים.</li></ul>",
   "refs": [
    [
     "vaknin-2024A-B",
@@ -29,12 +29,36 @@ window.N2T_TIPS = [
    [
     "vaknin-2025A-B",
     2
+   ],
+   [
+    "vaknin-2025C-A",
+    2
+   ],
+   [
+    "vaknin-2026A-A",
+    2
+   ],
+   [
+    "vaknin-2026A-B",
+    2
+   ],
+   [
+    "vaknin-2026B-A",
+    2
+   ],
+   [
+    "vaknin-2026B-B",
+    2
+   ],
+   [
+    "vaknin-2026C-A",
+    2
    ]
   ]
  },
  {
   "title": "סדר הפעולות ב־return",
-  "html": "<ol><li><code>FRAME = LCL</code></li><li><code>RET = *(FRAME-5)</code></li><li><code>*ARG = pop()</code></li><li><code>SP = ARG + 1</code></li><li><code>THAT</code>, <code>THIS</code>, <code>ARG</code>, <code>LCL</code> משוחזרים מ־FRAME-1 עד FRAME-4</li><li><code>goto RET</code></li></ol>\n<p>שומרים את כתובת החזרה לפני <code>*ARG = pop()</code>, כי בפונקציה בלי ארגומנטים ARG מצביע בדיוק על התא של כתובת החזרה, וההשמה דורסת אותה.</p>",
+  "html": "<ol><li><code>FRAME = LCL</code></li><li><code>RET = *(FRAME-5)</code></li><li><code>*ARG = pop()</code></li><li><code>SP = ARG + 1</code></li><li><code>THAT</code>, <code>THIS</code>, <code>ARG</code>, <code>LCL</code> משוחזרים מ־FRAME-1 עד FRAME-4</li><li><code>goto RET</code></li></ol>\n<p>שומרים את כתובת החזרה לפני <code>*ARG = pop()</code>, כי בפונקציה בלי ארגומנטים ARG מצביע בדיוק על התא של כתובת החזרה, וההשמה דורסת אותה.</p>\n<p><code>temp</code> לא נשמר במסגרת, ולכן פונקציה שנקראה יכולה לשנות אותו. <code>return</code> כותב את ערך החזרה ל־<code>*ARG</code> ומציב <code>SP = ARG + 1</code>.</p>",
   "refs": [
    [
     "vaknin-2024A-A",
@@ -42,23 +66,39 @@ window.N2T_TIPS = [
    ],
    [
     "vaknin-2025B-B",
+    5
+   ],
+   [
+    "vaknin-2026B-B",
     5
    ]
   ]
  },
  {
   "title": "סדר הפעולות ב־call",
-  "html": "<p><code>push return-address</code>, ואז <code>LCL</code>, <code>ARG</code>, <code>THIS</code>, <code>THAT</code>. אחר כך <code>ARG = SP - n - 5</code>, <code>LCL = SP</code>, <code>goto f</code>, והתווית של כתובת החזרה.</p>",
+  "html": "<p><code>push return-address</code>, ואז <code>LCL</code>, <code>ARG</code>, <code>THIS</code>, <code>THAT</code>. אחר כך <code>ARG = SP - n - 5</code>, <code>LCL = SP</code>, <code>goto f</code>, והתווית של כתובת החזרה.</p>\n<p>המסגרת שומרת רק את כתובת החזרה ואת LCL, ‏ARG, ‏THIS ו־THAT. ה־Bootstrap הוא <code>SP = 256</code> ואז <code>call Sys.init 0</code> רגיל, כולל מסגרת. ‏Sys.init לא חוזרת, ולכן אף אחד לא משחזר את המסגרת הזו.</p>",
   "refs": [
    [
     "vaknin-2024A-B",
     5
+   ],
+   [
+    "vaknin-2026A-A",
+    5
+   ],
+   [
+    "vaknin-2026B-A",
+    5
+   ],
+   [
+    "vaknin-2025A-A",
+    10
    ]
   ]
  },
  {
   "title": "תרגום Jack ל־VM (שאלה 8)",
-  "html": "<ul><li>מתודה מתחילה ב־<code>push argument 0</code> ו־<code>pop pointer 0</code>. שדות הם <code>this i</code>, ו־static הוא <code>static i</code>.</li>\n<li>בנאי מתחיל ב־<code>push constant nFields</code>, <code>call Memory.alloc 1</code>, <code>pop pointer 0</code>, ומחזיר <code>push pointer 0</code>.</li>\n<li>קריאת <code>a[i]</code>: <code>push a</code>, <code>push i</code>, <code>add</code>, <code>pop pointer 1</code>, <code>push that 0</code>.</li>\n<li>השמה <code>a[i] = b[j]</code>: קודם מחשבים את הכתובת של <code>a[i]</code>, אחר כך את הערך, שומרים אותו ב־<code>temp 0</code>, ורק אז <code>pop pointer 1</code>. אחרת חישוב הערך דורס את <code>that</code>.</li></ul>",
+  "html": "<ul><li>מתודה מתחילה ב־<code>push argument 0</code> ו־<code>pop pointer 0</code>. שדות הם <code>this i</code>, ו־static הוא <code>static i</code>.</li>\n<li>בנאי מתחיל ב־<code>push constant nFields</code>, <code>call Memory.alloc 1</code>, <code>pop pointer 0</code>, ומחזיר <code>push pointer 0</code>.</li>\n<li>קריאת <code>a[i]</code>: <code>push a</code>, <code>push i</code>, <code>add</code>, <code>pop pointer 1</code>, <code>push that 0</code>.</li>\n<li>השמה <code>a[i] = b[j]</code>: קודם מחשבים את הכתובת של <code>a[i]</code>, אחר כך את הערך, שומרים אותו ב־<code>temp 0</code>, ורק אז <code>pop pointer 1</code>. אחרת חישוב הערך דורס את <code>that</code>.</li>\n<li>בשורה <code>function f k</code>, ‏k הוא מספר המשתנים המקומיים (var), לא מספר הארגומנטים.</li></ul>",
   "refs": [
    [
     "vaknin-2024A-A",
@@ -79,12 +119,54 @@ window.N2T_TIPS = [
    [
     "vaknin-2025B-B",
     8
+   ],
+   [
+    "vaknin-2025C-A",
+    8
+   ]
+  ]
+ },
+ {
+  "title": "פונקציה בשפת VM (שאלה 8)",
+  "html": "<p>מ־2025 שאלה 8 היא בדרך כלל לכתוב פונקציה ישירות ב־VM, לא לתרגם קוד Jack.</p>\n<ul><li>השוואה (<code>lt</code>, ‏<code>gt</code>, ‏<code>eq</code>) מחזירה ‎-1 לאמת ו־0 לשקר. אפשר לחשב איתה בלי קפיצות: הסימן של x הוא <code>(x &lt; 0) - (x &gt; 0)</code>.</li>\n<li>ערך של 1 או 0 הופכים לאמת או שקר עם <code>neg</code>.</li>\n<li>מסכה של ביט i: מתחילים מ־1 ומכפילים ב־2 (מחברים את המספר לעצמו) i פעמים. הביט הדולק הנמוך של x הוא <code>x and (neg x)</code>.</li>\n<li>כדי לעבור על זיכרון (מערך או מסך) מציבים את הכתובת ב־THAT עם <code>pop pointer 1</code>, ואז קוראים וכותבים ב־<code>that 0</code>.</li>\n<li>הקוד שמתחילים ממנו במבחן כבר כולל את שורת <code>function</code> ואת <code>return</code>. המספר בשורת function הוא מספר המשתנים המקומיים, ומותר לשנות אותו.</li></ul>",
+  "refs": [
+   [
+    "vaknin-2025A-A",
+    8
+   ],
+   [
+    "vaknin-2025A-B",
+    8
+   ],
+   [
+    "vaknin-2025B-A",
+    8
+   ],
+   [
+    "vaknin-2026A-A",
+    8
+   ],
+   [
+    "vaknin-2026A-B",
+    8
+   ],
+   [
+    "vaknin-2026B-A",
+    8
+   ],
+   [
+    "vaknin-2026B-B",
+    8
+   ],
+   [
+    "vaknin-2026C-A",
+    8
    ]
   ]
  },
  {
   "title": "קידוד פקודות לבינארי (שאלה 7)",
-  "html": "<p>בטבלת ה־comp יש רק צורות מסוימות. למשל <code>D+M</code> ו־<code>D&amp;M</code> קיימים, אבל <code>M+D</code> ו־<code>M&amp;D</code> לא. בפקודות ההזזה של האוניברסיטה (<code>D&lt;&lt;</code>, <code>A&gt;&gt;</code> וכו׳) שני הביטים העליונים הם <code>101</code> ולא <code>111</code>. על פקודה \"לא נתמכת\" יש טריק בעמוד הטריקים.</p>",
+  "html": "<p>בטבלת ה־comp יש רק צורות מסוימות. למשל <code>D+M</code> ו־<code>D&amp;M</code> קיימים, אבל <code>M+D</code> ו־<code>M&amp;D</code> לא. בפקודות ההזזה של האוניברסיטה (<code>D&lt;&lt;</code>, <code>A&gt;&gt;</code> וכו׳) שני הביטים העליונים הם <code>101</code> ולא <code>111</code>. על פקודה \"לא נתמכת\" יש טריק בעמוד הטריקים.</p>\n<ul><li>ב־2026 שאלה 7 שואלת גם בכמה ביטים שתי פקודות שונות. פקודת A מתחילה ב־0 ואחריה המספר בבינארי, ופקודת הזזה מתחילה ב־101.</li>\n<li>לפעמים יש כמה קידודים נכונים לאותה פקודה, כי כמה צורות של comp נותנות תמיד אותה תוצאה (למשל ‎-1).</li>\n<li>בשאלה על ביט תקוע ב־ALU בודקים לכל פקודה אם היא משתמשת בביט הזה, ואם התוצאה בכלל נשמרת או משפיעה על הקפיצה.</li></ul>",
   "refs": [
    [
     "vaknin-2024A-A",
@@ -101,12 +183,36 @@ window.N2T_TIPS = [
    [
     "vaknin-2024B-B",
     7
+   ],
+   [
+    "vaknin-2025B-A",
+    7
+   ],
+   [
+    "vaknin-2025B-B",
+    7
+   ],
+   [
+    "vaknin-2026A-B",
+    7
+   ],
+   [
+    "vaknin-2026B-B",
+    7
+   ],
+   [
+    "vaknin-2026B-A",
+    7
+   ],
+   [
+    "vaknin-2026C-A",
+    7
    ]
   ]
  },
  {
   "title": "מעקב אחרי Test Script (שאלה 9)",
-  "html": "<ul><li>רגיסטר מתעדכן רק בסוף המחזור, ב־<code>tock</code>. פלט אחרי <code>tick</code> (מסומן ב־<code>+</code>) עדיין מראה את הערך הישן.</li>\n<li>ב־PC העדיפות היא reset, אחר כך load, אחר כך inc.</li>\n<li>ב־CPU, <code>outM</code> ו־<code>writeM</code> הם צירופיים ומשתנים כבר באותו מחזור. A, D ו־PC מתעדכנים רק ב־tock.</li></ul>",
+  "html": "<ul><li>רגיסטר מתעדכן רק בסוף המחזור, ב־<code>tock</code>. פלט אחרי <code>tick</code> (מסומן ב־<code>+</code>) עדיין מראה את הערך הישן.</li>\n<li>ב־PC העדיפות היא reset, אחר כך load, אחר כך inc.</li>\n<li>ב־CPU, <code>outM</code> ו־<code>writeM</code> הם צירופיים ומשתנים כבר באותו מחזור. A, D ו־PC מתעדכנים רק ב־tock.</li>\n<li>ב־CPU מפענחים כל פקודה לפני שמחשבים: מה ה־comp, לאן כותבים, והאם יש קפיצה. פקודת קפיצה כמו <code>D;JGT</code> לא משנה את D.</li></ul>",
   "refs": [
    [
     "vaknin-2024A-A",
@@ -123,12 +229,46 @@ window.N2T_TIPS = [
    [
     "vaknin-2025A-A",
     9
+   ],
+   [
+    "vaknin-2025A-B",
+    9
+   ],
+   [
+    "vaknin-2025B-B",
+    9
+   ],
+   [
+    "vaknin-2025C-A",
+    9
+   ],
+   [
+    "vaknin-2026B-B",
+    9
+   ]
+  ]
+ },
+ {
+  "title": "מעקב זיכרון אחרי קוד VM (שאלה 9)",
+  "html": "<p>ב־2026 שאלה 9 היא לפעמים מעקב אחרי הזיכרון אחרי קוד VM, ולא Test Script.</p>\n<ul><li>מתחילים מהכתובות: <code>local i</code> הוא <code>RAM[LCL+i]</code> ו־<code>argument i</code> הוא <code>RAM[ARG+i]</code>. כש־LCL ו־ARG קרובים, שני סגמנטים יכולים להצביע על אותו תא, ואז כתיבה לאחד משנה את השני.</li>\n<li><code>pop pointer 0</code> ו־<code>pop pointer 1</code> משנים את הבסיס של this ו־that מאותו רגע.</li>\n<li>עוקבים גם אחרי SP: ערך שנדחף ולא הוצא נשאר בזיכרון, ו־SP גדל.</li>\n<li>הסמלים שה־VMtranslator כותב: <code>static i</code> בקובץ Foo.vm הוא <code>Foo.i</code>, תווית היא <code>f$label</code>, וכתובת חזרה היא <code>f$ret.i</code>, כש־f היא הפונקציה שקוראת.</li></ul>",
+  "refs": [
+   [
+    "vaknin-2026A-B",
+    9
+   ],
+   [
+    "vaknin-2026B-A",
+    9
+   ],
+   [
+    "vaknin-2026C-A",
+    9
    ]
   ]
  },
  {
   "title": "אסמבלי על ביטים (שאלה 4)",
-  "html": "<ul><li>בודקים את הביט הנמוך עם <code>@1</code> ו־<code>D=D&amp;A</code>.</li>\n<li>הזזה שמאלה היא כפל ב־2: <code>D=D+M</code> כש־M שווה D, או בפקודת ההזזה של האוניברסיטה <code>D=D&lt;&lt;</code>. להזזה ימינה משתמשים בפקודת ההזזה של האוניברסיטה, למשל <code>D=D&gt;&gt;</code>. היא אריתמטית: היא משכפלת את ביט הסימן, כך ש־‎-8 הופך ל־‎-4.</li>\n<li>לולאה על 16 ביטים צריכה מונה. מספר שלילי לא יגיע ל־0 בהזזה ימינה אריתמטית.</li></ul>",
+  "html": "<ul><li>בודקים את הביט הנמוך עם <code>@1</code> ו־<code>D=D&amp;A</code>.</li>\n<li>הזזה שמאלה היא כפל ב־2: <code>D=D+M</code> כש־M שווה D, או בפקודת ההזזה של האוניברסיטה <code>D=D&lt;&lt;</code>. להזזה ימינה משתמשים בפקודת ההזזה של האוניברסיטה, למשל <code>D=D&gt;&gt;</code>. היא אריתמטית: היא משכפלת את ביט הסימן, כך ש־‎-8 הופך ל־‎-4.</li>\n<li>לולאה על 16 ביטים צריכה מונה. מספר שלילי לא יגיע ל־0 בהזזה ימינה אריתמטית.</li>\n<li><code>D&amp;M</code> כש־M הוא D מוזז שמאלה מקצר כל רצף של אחדות באחד. כך סופרים את אורך הרצף הארוך ביותר.</li>\n<li><code>x &amp; (-x)</code> משאיר רק את הביט הדולק הנמוך, ו־<code>x &amp; (x-1)</code> מכבה אותו.</li>\n<li>בלולאה שרצה Y פעמים בודקים את התנאי לפני הפעולה, כדי ש־Y = 0 יעבוד.</li>\n<li>החלפת שני ערכים בלי משתנה עזר, עם חיבור וחיסור, עובדת גם כשהחיבור גולש.</li></ul>",
   "refs": [
    [
     "vaknin-2024A-A",
@@ -145,6 +285,90 @@ window.N2T_TIPS = [
    [
     "vaknin-2025B-B",
     4
+   ],
+   [
+    "vaknin-2025A-A",
+    4
+   ],
+   [
+    "vaknin-2025A-B",
+    4
+   ],
+   [
+    "vaknin-2025B-A",
+    4
+   ],
+   [
+    "vaknin-2025C-A",
+    4
+   ],
+   [
+    "vaknin-2026A-B",
+    4
+   ],
+   [
+    "vaknin-2026B-A",
+    4
+   ],
+   [
+    "vaknin-2026B-B",
+    4
+   ]
+  ]
+ },
+ {
+  "title": "תרגום השוואה של VM לאסמבלי (שאלה 4)",
+  "html": "<p>ב־2026 שאלה 4 הייתה פעמיים תרגום של <code>eq</code> או <code>gt</code> לאסמבלי.</p>\n<ul><li>מורידים את SP באחד, קוראים את y ל־D ומחשבים <code>D = x - y</code>.</li>\n<li>כותבים ‎-1 במקום של x, ואם התנאי לא מתקיים מחליפים ל־0. התוצאה היא ‎-1 או 0, לא 1.</li>\n<li>בסוף SP מצביע מעל התוצאה, כלומר ירד באחד בסך הכל.</li></ul>",
+  "refs": [
+   [
+    "vaknin-2026A-A",
+    4
+   ],
+   [
+    "vaknin-2026C-A",
+    4
+   ]
+  ]
+ },
+ {
+  "title": "מערכת ההפעלה (שאלות 6 ו־10)",
+  "html": "<p>מ־2025C שאלה 6 היא כמעט תמיד מימוש של פונקציה ממערכת ההפעלה, לפי האלגוריתם מההרצאה. גם שאלה 10 שואלת עליה הרבה.</p>\n<ul><li><b>Memory.alloc:</b> ‏First-Fit על ה־freeList. כל בלוק שומר את האורך שלו בתא שלפני הכתובת שמוחזרת, ולכן תופס size+1 תאים. בלי איחוד של מקטעים פנויים הזיכרון מתפצל.</li>\n<li><b>Math.multiply:</b> עוברים על 16 הביטים של y ומוסיפים את x כפול 2 בחזקת i כשהביט דולק. הזמן לא תלוי בערכים. מכפילים ב־2 בחיבור <code>x + x</code>, לא בקריאה ל־multiply.</li>\n<li><b>Screen.drawCircle:</b> לכל dy מ־‎-r עד r מציירים קו אופקי, ובכל צד רוחב של <code>√(r²−dy²)</code>.</li>\n<li><b>Keyboard.readLine:</b> ‏newLine מסיים, ‏backSpace מוחק תו רק אם יש מה למחוק, וכל תו אחר מתווסף.</li>\n<li><b>Sys.init:</b> מאתחלת את Memory, ‏Math, ‏Screen, ‏Output ו־Keyboard, קוראת ל־Main.main, ובסוף ל־Sys.halt.</li>\n<li><b>יעילות:</b> כל קריאה לפונקציה ב־Hack עולה הרבה. לכן כותבים מילה שלמה של 16 פיקסלים במקום 16 קריאות drawPixel, ומחליפים כפל בחיבורים.</li></ul>",
+  "refs": [
+   [
+    "vaknin-2025A-A",
+    6
+   ],
+   [
+    "vaknin-2025C-A",
+    6
+   ],
+   [
+    "vaknin-2026A-A",
+    6
+   ],
+   [
+    "vaknin-2026B-A",
+    6
+   ],
+   [
+    "vaknin-2026B-B",
+    6
+   ],
+   [
+    "vaknin-2026C-A",
+    6
+   ],
+   [
+    "vaknin-2026A-B",
+    10
+   ],
+   [
+    "vaknin-2026B-A",
+    10
+   ],
+   [
+    "vaknin-2026B-B",
+    10
    ]
   ]
  }
@@ -193,7 +417,7 @@ window.N2T_TRICKS = [
  },
  {
   "title": "שער באמצעות רכיב אחד: לחבר קבועים",
-  "html": "<p>מותר לחבר קבועים <code>true</code> ו־<code>false</code> לכניסות, וזה כל הטריק:</p>\n<ul><li><code>Not(x)</code> הוא <code>Mux(a=true, b=false, sel=x)</code>.</li>\n<li><code>And(x,y)</code> הוא <code>Mux(a=false, b=y, sel=x)</code>, ו־<code>Or(x,y)</code> הוא <code>Mux(a=y, b=true, sel=x)</code>.</li>\n<li>ב־HalfAdder: <code>carry</code> הוא And ו־<code>sum</code> הוא Xor. Xor עם <code>true</code> נותן Not.</li>\n<li>ב־FullAdder עם <code>c=true</code> מקבלים <code>sum = Xnor(a,b)</code> ו־<code>carry = Or(a,b)</code>.</li></ul>\n<p>כדאי לכתוב קודם טבלת אמת קטנה ולחפש איזו יציאה של הרכיב כבר נותנת אותה.</p>",
+  "html": "<p>מותר לחבר קבועים <code>true</code> ו־<code>false</code> לכניסות, וזה כל הטריק:</p>\n<ul><li><code>Not(x)</code> הוא <code>Mux(a=true, b=false, sel=x)</code>.</li>\n<li><code>And(x,y)</code> הוא <code>Mux(a=false, b=y, sel=x)</code>, ו־<code>Or(x,y)</code> הוא <code>Mux(a=y, b=true, sel=x)</code>.</li>\n<li>ב־HalfAdder: <code>carry</code> הוא And ו־<code>sum</code> הוא Xor. Xor עם <code>true</code> נותן Not.</li>\n<li>ב־FullAdder עם <code>c=true</code> מקבלים <code>sum = Xnor(a,b)</code> ו־<code>carry = Or(a,b)</code>.</li>\n<li>ב־DMux: ‏<code>DMux(in=true, sel=x)</code> מוציא ב־<code>a</code> את Not(x).</li>\n<li>כשהפונקציה מסובכת, מפרקים לפי אחד המשתנים: Mux אחרון עם sel על המשתנה הזה בוחר בין שני המקרים.</li></ul>\n<p>כדאי לכתוב קודם טבלת אמת קטנה ולחפש איזו יציאה של הרכיב כבר נותנת אותה.</p>\n<p>מ־2025 מופיעה גם גרסה הפוכה: נותנים שרטוט של שערים (Nand, ‏Nor או HalfAdder) ושואלים איזו פונקציה הוא מחשב, או מבקשים שבב יעיל שמתנהג כמוהו. מפשטים את השרטוט שער אחרי שער. לרוב מתברר שאחד הקלטים בכלל לא משפיע, ובשאלה האמריקאית יש יותר משרטוט אחד נכון.</p>",
   "refs": [
    [
     "vaknin-2024A-A",
@@ -217,6 +441,38 @@ window.N2T_TRICKS = [
    ],
    [
     "vaknin-2025A-B",
+    1
+   ],
+   [
+    "vaknin-2025C-A",
+    1
+   ],
+   [
+    "vaknin-2026B-A",
+    1
+   ],
+   [
+    "vaknin-2025B-A",
+    1
+   ],
+   [
+    "vaknin-2025B-B",
+    1
+   ],
+   [
+    "vaknin-2026A-A",
+    1
+   ],
+   [
+    "vaknin-2026B-B",
+    1
+   ],
+   [
+    "vaknin-2026A-B",
+    1
+   ],
+   [
+    "vaknin-2026C-A",
     1
    ]
   ]
@@ -252,6 +508,10 @@ window.N2T_TRICKS = [
    [
     "yaish-2018-other",
     3
+   ],
+   [
+    "vaknin-2026B-A",
+    7
    ]
   ]
  },
@@ -281,6 +541,10 @@ window.N2T_TRICKS = [
    ],
    [
     "vaknin-2025B-A",
+    5
+   ],
+   [
+    "vaknin-2025C-A",
     5
    ]
   ]
@@ -312,6 +576,10 @@ window.N2T_TRICKS = [
    [
     "yaish-2022Summer-A",
     1
+   ],
+   [
+    "vaknin-2025C-A",
+    10
    ]
   ]
  },
@@ -348,6 +616,10 @@ window.N2T_TRICKS = [
    [
     "vaknin-2025B-B",
     5
+   ],
+   [
+    "vaknin-2026B-B",
+    5
    ]
   ]
  },
@@ -371,7 +643,7 @@ window.N2T_TRICKS = [
  },
  {
   "title": "קפיצה וגישה ל־M באותה פקודה",
-  "html": "<p>A משמש באותו מחזור גם ככתובת ל־RAM (בשביל M) וגם ככתובת הקפיצה ב־ROM. לכן פקודה כמו <code>M=M+1;JMP</code> קופצת לכתובת שהיא אותו מספר שב־A, ובדרך כלל זה לא מה שרוצים. כשכותבים קוד, מפרידים: קודם הגישה ל־M, ואז <code>@LABEL</code> וקפיצה.</p>",
+  "html": "<p>A משמש באותו מחזור גם ככתובת ל־RAM (בשביל M) וגם ככתובת הקפיצה ב־ROM. לכן פקודה כמו <code>M=M+1;JMP</code> קופצת לכתובת שהיא אותו מספר שב־A, ובדרך כלל זה לא מה שרוצים. כשכותבים קוד, מפרידים: קודם הגישה ל־M, ואז <code>@LABEL</code> וקפיצה.</p>\n<p>מאותה סיבה, ה־PC מקבל את הכתובת שלו מ־A. את load הוא מקבל מלוגיקת הקפיצה (ביטי ה־jump יחד עם zr ו־ng), ויש לו גם reset. כל השאר משפיע עליו רק דרך התוצאה של ה־ALU.</p>",
   "refs": [
    [
     "vaknin-2025A-A",
@@ -380,6 +652,10 @@ window.N2T_TRICKS = [
    [
     "doron-2017-A",
     2
+   ],
+   [
+    "vaknin-2026C-A",
+    5
    ]
   ]
  },
@@ -416,12 +692,20 @@ window.N2T_TRICKS = [
    [
     "vaknin-2025A-B",
     5
+   ],
+   [
+    "vaknin-2026A-B",
+    5
+   ],
+   [
+    "vaknin-2025B-B",
+    10
    ]
   ]
  },
  {
   "title": "מספרים של המסך והמקלדת",
-  "html": "<ul><li>המסך: 256 שורות על 512 עמודות, 32 מילים בשורה, 8192 מילים מכתובת 16384. המקלדת היא מילה אחת בכתובת 24576.</li>\n<li>פיקסל בעמודה x נמצא במילה <code>x/16</code> בביט <code>x%16</code>. ביט 0 הוא הפיקסל השמאלי ביותר.</li>\n<li>הפיקסל הימני במילה הוא ביט 15, כלומר המספר ‎-32768. אי אפשר לטעון אותו ישירות עם <code>@</code>, אז טוענים <code>@32767</code> ואז <code>D=!A</code> או <code>D=A+1</code>.</li>\n<li>מסך הטקסט של Output הוא 23 שורות על 64 תווים.</li></ul>",
+  "html": "<ul><li>המסך: 256 שורות על 512 עמודות, 32 מילים בשורה, 8192 מילים מכתובת 16384. שורה y מתחילה בכתובת <code>16384 + 32·y</code>. המקלדת היא מילה אחת בכתובת 24576.</li>\n<li>פיקסל בעמודה x נמצא במילה <code>x/16</code> בביט <code>x%16</code>. ביט 0 הוא הפיקסל השמאלי ביותר.</li>\n<li>הפיקסל הימני במילה הוא ביט 15, כלומר המספר ‎-32768. אי אפשר לטעון אותו ישירות עם <code>@</code>, אז טוענים <code>@32767</code> ואז <code>D=!A</code> או <code>D=A+1</code>.</li>\n<li>מסך הטקסט של Output הוא 23 שורות על 64 תווים.</li></ul>",
   "refs": [
    [
     "yaish-2022Summer-A",
@@ -450,6 +734,18 @@ window.N2T_TRICKS = [
    [
     "yaish-2022Summer-B",
     2
+   ],
+   [
+    "vaknin-2026A-A",
+    9
+   ],
+   [
+    "vaknin-2026A-B",
+    6
+   ],
+   [
+    "vaknin-2026B-A",
+    8
    ]
   ]
  },
@@ -464,6 +760,10 @@ window.N2T_TRICKS = [
    [
     "yaish-2023A-B",
     8
+   ],
+   [
+    "vaknin-2025C-A",
+    7
    ]
   ]
  },
@@ -487,11 +787,15 @@ window.N2T_TRICKS = [
  },
  {
   "title": "pointer 0 ו־pointer 1",
-  "html": "<p><code>pointer 0</code> הוא כתובת 3 (THIS) ו־<code>pointer 1</code> הוא כתובת 4 (THAT). <code>pop pointer 0</code> כותב לתוך THIS עצמו, לא לאובייקט שהוא מצביע עליו.</p>",
+  "html": "<p><code>pointer 0</code> הוא כתובת 3 (THIS) ו־<code>pointer 1</code> הוא כתובת 4 (THAT). <code>pop pointer 0</code> כותב לתוך THIS עצמו, לא לאובייקט שהוא מצביע עליו.</p>\n<p>לכן אי אפשר לוותר על הסגמנט pointer: בלי <code>push pointer 0</code> אין דרך לדחוף את הכתובת של האובייקט, למשל ל־<code>return this</code>.</p>",
   "refs": [
    [
     "yaish-2023A-B",
     1
+   ],
+   [
+    "vaknin-2026A-A",
+    10
    ]
   ]
  }
