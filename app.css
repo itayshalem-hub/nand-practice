@@ -294,7 +294,7 @@ details.full>summary::-webkit-details-marker{display:none}
 details.full>summary::before{content:"＋ ";color:var(--num,#b5651d)}
 details.full[open]>summary::before{content:"− "}
 .fullx{padding:0 16px 14px;font-size:15px;line-height:1.7}
-.fullx p{margin:0 0 6px;unicode-bidi:plaintext}
+.fullx p{margin:0 0 8px}
 .fullx p.li{padding-inline-start:16px;position:relative}
 .fullx p.li::before{content:"•";position:absolute;inset-inline-start:2px}
 
@@ -308,3 +308,25 @@ details.full[open]>summary::before{content:"− "}
 .acpop{position:absolute;z-index:5;margin:0;padding:4px;list-style:none;background:#fff;border:1px solid #c9ced5;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);min-width:140px;max-width:280px;font:14px/1.4 "JetBrains Mono",monospace;direction:ltr;text-align:left}
 .acpop li{padding:6px 10px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acpop li[aria-selected=true],.acpop li:hover{background:var(--mint);color:var(--tealD)}
+.ltr{unicode-bidi:isolate;direction:ltr}
+.ltr.blk{display:block;width:fit-content;max-width:100%;margin:6px 0;padding:6px 12px;background:rgba(255,255,255,.7);border:1px solid var(--line);border-radius:8px;font:15px/1.6 "JetBrains Mono",monospace;text-align:left;overflow-x:auto;white-space:normal}
+.ltrp{direction:ltr;unicode-bidi:isolate;text-align:right}
+/* readable explanations */
+.fullx{font-size:16px;line-height:1.75;display:grid;gap:14px;padding:4px 16px 16px}
+.fsec h3{font:700 17px/1.3 Rubik,sans-serif;color:var(--tealD);margin:0 0 6px}
+.fsec.ans{background:#fff;border:1px solid #cfe5dd;border-radius:10px;padding:12px 14px}
+.fsec>p:last-child{margin-bottom:0}
+ol.steps{list-style:none;margin:6px 0 0;padding:0;counter-reset:s;display:grid;gap:10px}
+ol.steps>li{counter-increment:s;position:relative;background:#fff;border:1px solid #cfe5dd;border-radius:10px;padding:10px 14px 10px 14px;padding-inline-start:50px;min-height:46px}
+ol.steps>li::before{content:attr(data-n);position:absolute;inset-inline-start:12px;top:9px;min-width:28px;height:28px;padding:0 6px;border-radius:14px;background:var(--teal);color:#fff;font:700 14px/28px Rubik,sans-serif;text-align:center}
+ul.pts{margin:4px 0 0;padding-inline-start:20px;display:grid;gap:6px}
+table.tt2{border-collapse:separate;border-spacing:0;direction:ltr;margin:8px auto;background:#fff;font:15px "JetBrains Mono",monospace;border:1px solid #cfe5dd;border-radius:10px;overflow:hidden}
+.tt2 th,.tt2 td{padding:6px 14px;text-align:center;border-bottom:1px solid #e3efe9}
+.tt2 th{background:#f3faf7;font:600 14px Rubik,sans-serif;color:var(--tealD)}
+.tt2 tr:last-child td{border-bottom:0}.tt2 td.out{font-weight:600;background:#f6fbf9}
+.tcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.tcards>div{background:#fff;border:1px solid #cfe5dd;border-radius:10px;padding:10px 14px}
+.tcards b{display:block;color:var(--tealD)}.tcards p{margin:0}
+.sol .ltr.pill{font:500 .86em "JetBrains Mono",monospace;background:#fff;border:1px solid #cfe5dd;border-radius:6px;padding:0 6px;color:#16473c;white-space:nowrap}
+.sol .ltr.mth{font:italic 1.08em "Cambria Math","STIX Two Math","Latin Modern Math","Times New Roman",serif;white-space:nowrap}
+.sol .ltr.blk{background:#fff;border-color:#cfe5dd}

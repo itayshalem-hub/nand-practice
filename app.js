@@ -698,12 +698,63 @@ function answerKeyHtml(q) {
   return "";
 }
 
+const FULL_LABELS = /^(התשובה[^:]{0,30}|למה האפשרויות האחרות שגויות|למה[^:]{0,40}|איך הפתרון עובד[^:]{0,30}|מה הטסטים בודקים|הערה|טבלת האמת|טבלה|בדיקה|דוגמה[^:]{0,30}|יחד):\s*(.*)$/;
+/* "a=0,b=1 → x; a=1,b=0 → y; ..." (3+ items) becomes a real table */
+function truthTable(text) {
+  const parts = text.split(/;\s*\u200f?\s*/);
+  if (parts.length < 3) return null;
+  let pre = "", post = "";
+  const first = parts[0], ci = first.lastIndexOf(": ");
+  if (!/→/.test(first.slice(ci + 1))) return null;
+  if (ci >= 0 && /[\u0590-\u05FF]/.test(first.slice(0, ci))) { pre = first.slice(0, ci + 1); parts[0] = first.slice(ci + 2); }
+  const last = parts[parts.length - 1], m = last.match(/^(.*?)(\.\s+(?=[\u0590-\u05FF]).*|\.\s*)$/);
+  if (m) { parts[parts.length - 1] = m[1]; post = m[2].replace(/^\.\s*/, ""); }
+  const rows = parts.map(x => x.split("→").map(y => y.trim()));
+  const okL = l => /^\(\s*[\d\s,]+\)$/.test(l) || /^[A-Za-z]\w*\s*=\s*-?\w{1,6}(\s*,\s*[A-Za-z]\w*\s*=\s*-?\w{1,6})*$/.test(l) || /^[01]+$/.test(l);
+  if (rows.some(r => r.length !== 2 || !r[0] || !r[1] || !okL(r[0]) || r[1].length > 40 || /[\u0590-\u05FF]/.test(r[1]))) return null;
+  const kv = rows.map(([l]) => l.split(/\s*,\s*/).map(x => x.split("=").map(y => y.trim())));
+  const named = kv.every(r => r.every(x => x.length === 2 && /^[A-Za-z]\w*$/.test(x[0]))) && kv.every(r => r.map(x => x[0]).join() === kv[0].map(x => x[0]).join());
+  const head = named ? kv[0].map(x => x[0]) : ["קלט"];
+  const body = rows.map(([l, r], i) => `<tr>${(named ? kv[i].map(x => x[1]) : [l]).map(v => `<td>${esc(v)}</td>`).join("")}<td class="out">${esc(r)}</td></tr>`).join("");
+  return `${pre ? `<p>${esc(pre)}</p>` : ""}<table class="tt2"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}<th>תוצאה</th></tr></thead><tbody>${body}</tbody></table>${post ? `<p>${esc(post)}</p>` : ""}`;
+}
+function para(t) { return truthTable(t) || `<p>${esc(t)}</p>`; }
+function testsCards(t) {
+  const i = t.search(/נסתרים|הנסתרים/), j = t.search(/גלויים|הגלויים/);
+  if (i < 0 || j < 0 || j > i) return null;
+  const vis = t.slice(j, i).replace(/^ה?גלויים:?\s*/, "").replace(/[;.,\s]+$/, "").replace(/\s+ו־?$/, "");
+  const hid = t.slice(i).replace(/^ה?נסתרים:?\s*/, "").replace(/[.\s]+$/, "");
+  const pre = t.slice(0, j).replace(/[:\s]+$/, "");
+  return `${pre ? `<p>${esc(pre)}</p>` : ""}<div class="tcards"><div><b>גלויים</b><p>${esc(vis)}</p></div><div><b>נסתרים</b><p>${esc(hid)}</p></div></div>`;
+}
 function fullHtml(t) {
-  return t.split("\n").map(l => {
-    const m = l.match(/^(התשובה[^:]{0,30}|למה[^:]{0,40}|איך הפתרון עובד[^:]{0,30}|מה הטסטים בודקים|הערה|דוגמה[^:]{0,20}):(.*)$/);
-    if (m) return `<p><b>${esc(m[1])}:</b>${esc(m[2])}</p>`;
-    if (/^\s*[-•]\s/.test(l)) return `<p class="li">${esc(l.replace(/^\s*[-•]\s/, ""))}</p>`;
-    return `<p>${esc(l)}</p>`;
+  const out = []; let sec = null, list = null;
+  const closeList = () => { if (list) { sec.body.push(`<${list.tag} class="${list.cls}">${list.items.join("")}</${list.tag}>`); list = null; } };
+  const open = (label) => { closeList(); if (sec) out.push(sec); sec = { label, body: [] }; };
+  open("");
+  for (const raw of t.split("\n")) {
+    const l = raw.trim(); if (!l) continue;
+    const m = l.match(FULL_LABELS);
+    if (m) {
+      open(m[1].trim());
+      if (m[2]) sec.body.push(/^מה הטסטים/.test(sec.label) ? (testsCards(m[2]) || para(m[2])) : para(m[2]));
+      continue;
+    }
+    const num = l.match(/^(\d+(?:-\d+)?)[.)]\s+(.*)$/), bul = l.match(/^[-•]\s+(.*)$/);
+    if (num || bul) {
+      const tag = num ? "ol" : "ul", cls = num ? "steps" : "pts";
+      if (!list || list.tag !== tag) { closeList(); list = { tag, cls, items: [] }; }
+      const txt = (num ? num[2] : bul[1]);
+      const lm = txt.match(/^([^:]{1,40}):\s+(.*)$/);
+      list.items.push(`<li${num ? ` data-n="${num[1]}"` : ""}>${lm && /[\u0590-\u05FF]/.test(lm[1]) ? `<b>${esc(lm[1])}:</b> ${truthTable(lm[2]) || esc(lm[2])}` : (truthTable(txt) || esc(txt))}</li>`);
+      continue;
+    }
+    closeList(); sec.body.push(para(l));
+  }
+  closeList(); out.push(sec);
+  return out.filter(x => x.body.length || x.label).map(x => {
+    const ans = /^התשובה/.test(x.label);
+    return `<div class="fsec${ans ? " ans" : ""}${/^מה הטסטים/.test(x.label) ? " tests" : ""}">${x.label ? `<h3>${esc(x.label)}</h3>` : ""}${x.body.join("")}</div>`;
   }).join("");
 }
 function solsHtml(q, withKey) {
@@ -714,8 +765,8 @@ function solsHtml(q, withKey) {
   if (s.lecturer && (s.lecturer.code || s.lecturer.html)) out.push(block("", "פתרון המרצה", "מתוך הקובץ שפורסם", s.lecturer));
   if (s.student && (s.student.code || s.student.html)) out.push(block("stu", "תשובת סטודנט", "מהמבחן שנסרק, כפי שנבדק אז", s.student, s.student.verdict));
   if (s.mine && (s.mine.code || s.mine.html)) out.push(block("mine", "פתרון של Claude", "בעירבון מוגבל: נכתב על ידי Claude כי לא היה פתרון מלא ונכון בקובץ" + (s.mine.note && s.mine.note !== "בעירבון מוגבל" ? ` · ${esc(s.mine.note)}` : ""), s.mine));
-  if (q.explain) out.push(`<div class="sol"><h2>הרעיון</h2><div class="html expl">${q.explain}</div></div>`);
-  if (q.full) out.push(`<details class="sol full"><summary>הסבר מלא, צעד אחר צעד</summary><div class="fullx">${fullHtml(q.full)}</div></details>`);
+  if (q.explain) out.push(`<div class="sol"><h2>הרעיון בקצרה</h2><div class="html expl">${q.explain}</div></div>`);
+  if (q.full) out.push(`<details class="sol full" open><summary>הסבר מלא, צעד אחר צעד</summary><div class="fullx">${fullHtml(q.full)}</div></details>`);
   return out.join("") || `<p class="crumb">אין פתרון בקובץ לשאלה הזאת.</p>`;
 }
 function offerSolutions(q) {
@@ -831,6 +882,103 @@ async function finishExam(timeUp) {
   ov.querySelector("#rev").onclick = () => { ov.remove(); go(qs()[0].n); };
   ov.querySelector("a").onclick = () => ov.remove();
 }
+
+/* ---------- bidi: keep English, code and formulas readable inside Hebrew text ---------- */
+const HEB_RE = /[\u0590-\u05FF]/;
+const LAT = "A-Za-z0-9\u00C0-\u024F";
+const SYM = "\u0300-\u036f\u00AF\u00B2\u00B3\u00B9\u2070-\u209F\u2190-\u21FF\u2200-\u22FF\u00B7\u00D7\u00AC\u2032";
+const LTR_RUN = new RegExp(`[${LAT}(\\[¬"'${SYM}][${LAT}${SYM}\\s()\\[\\]{}=+\\-*/<>!&|^~.,;:'"_@#$%?]*`, "g");
+const HAS_LAT = new RegExp(`[${LAT}]`);
+const SKIP_SEL = "table.tt2,textarea,input,button,select,pre,code,kbd,script,style,svg,math,.code,.ltr,.badge,.tab,[dir=ltr],.tt table,.io,.acpop,.gut";
+const BLOCK_TAGS = new Set("P LI TD TH DD DT H1 H2 H3 H4 H5 H6 SUMMARY LABEL DIV SECTION ASIDE BLOCKQUOTE FIGCAPTION".split(" "));
+const INLINE_BOUNDARY = new Set("BR IMG TABLE UL OL PRE DETAILS".split(" "));
+const cnt = (str, c) => str.split(c).length - 1;
+function trimRun(t) {
+  let lead = "", trail = "";
+  const tr = () => { const m = t.match(/[\s.,;:]+$/); if (m) { trail = m[0] + trail; t = t.slice(0, -m[0].length); } };
+  tr();
+  while (t.endsWith(")") && cnt(t, ")") > cnt(t, "(")) { trail = ")" + trail; t = t.slice(0, -1); tr(); }
+  const ml = t.match(/^\s+/); if (ml) { lead = ml[0]; t = t.slice(ml[0].length); }
+  while (t.startsWith("(") && cnt(t, "(") > cnt(t, ")")) { lead += "("; t = t.slice(1); }
+  let rest = "";
+  while (cnt(t, "(") > cnt(t, ")")) { const i = t.lastIndexOf("("); rest = t.slice(i) + trail + rest; trail = ""; t = t.slice(0, i); tr(); }
+  return [lead, t, trail, rest];
+}
+function splitRuns(txt, parts) {
+  let last = 0, found = false;
+  txt.replace(LTR_RUN, (run, at) => {
+    const [lead, core, trail, rest] = trimRun(run);
+    if (!core && !rest) return run;
+    found = true;
+    parts.push([txt.slice(last, at) + lead, false]);
+    if (core) {
+      const segs = core.split(/(,\s+)/);
+      if (segs.length > 1 && !core.includes("(") && !segs.filter((x, i) => i % 2 === 0).every(x => x.includes("="))) segs.forEach((x, i) => parts.push([x, i % 2 === 0 ? true : "sep"]));
+      else parts.push([core, true]);
+    }
+    parts.push([trail, false]);
+    if (rest) { parts.push(["(", false]); splitRuns(rest.slice(1), parts); }
+    last = at + run.length; return run;
+  });
+  if (!found) return false;
+  parts.push([txt.slice(last), false]);
+  return true;
+}
+const isLtrEl = n => n.nodeType === 1 && !BLOCK_TAGS.has(n.tagName) && !INLINE_BOUNDARY.has(n.tagName) && !HEB_RE.test(n.textContent) && (HAS_LAT.test(n.textContent) || n.matches(".ltr"));
+function wrapGroup(nodes) {
+  if (!nodes.length) return;
+  if (nodes.length === 1 && nodes[0].nodeType === 1 && nodes[0].matches(".ltr, code, kbd")) return;
+  const text = nodes.map(n => n.textContent).join("");
+  if (!/[A-Za-z\u00C0-\u024F]/.test(text) && !/[=→←⋅·+*<>⊕∧∨]/.test(text)) return;
+  if (!/[A-Za-z\u00C0-\u024F]/.test(text) && text.trim().length < 3) return;
+  const el = document.createElement("span"); el.dir = "ltr";
+  const SPLIT = /(?<=;)\s+|\s+\/\s+|(?<=[.;])\s+(?=[A-Za-z0-9(*])/;
+  const lines = text.split(SPLIT).filter(Boolean);
+  const long = (lines.length > 1 && (text.length >= 40 && /;\s/.test(text) || text.length >= 60) || text.length >= 70) && nodes.every(n => n.nodeType === 3);
+  el.className = long ? "ltr blk" : "ltr";
+  if (!long && nodes[0].parentElement && nodes[0].parentElement.closest(".sol")) {
+    if (/[⋅·⊕∧∨̄̅]/.test(text) || /^[a-z]$/.test(text.trim())) el.classList.add("mth");
+    else if (text.length <= 32) el.classList.add("pill");
+  }
+  nodes[0].before(el);
+  if (long) { lines.forEach((ln, i) => { if (i) el.append(document.createElement("br")); el.append(ln); }); nodes.forEach(n => n.remove()); }
+  else el.append(...nodes);
+}
+function processInline(parent) {
+  // split direct text children into neutral text and LTR-candidate text nodes
+  for (const n of [...parent.childNodes]) {
+    if (n.nodeType !== 3 || !/[A-Za-z0-9\u00C0-\u024F\u2200-\u22FF]/.test(n.nodeValue)) continue;
+    const parts = [];
+    if (!splitRuns(n.nodeValue, parts)) continue;
+    const frag = document.createDocumentFragment();
+    for (const [t, isL] of parts) if (t) { const tn = document.createTextNode(t); if (isL === "sep") tn.__sep = true; else if (isL) tn.__ltr = true; frag.append(tn); }
+    n.replaceWith(frag);
+  }
+  // group consecutive LTR atoms (allowing whitespace or bare operators between them)
+  let group = [], pend = [];
+  const flush = () => { wrapGroup(group); group = []; pend = []; };
+  for (const n of [...parent.childNodes]) {
+    if (n.nodeType === 3 && n.__ltr) { group.push(...pend, n); pend = []; continue; }
+    if (n.nodeType === 1 && isLtrEl(n) && !n.closest(SKIP_SEL.replace(",.ltr", "")) ) { group.push(...pend, n); pend = []; continue; }
+    if (n.nodeType === 1 && n.matches("code,kbd") ) { group.push(...pend, n); pend = []; continue; }
+    if (n.nodeType === 3 && group.length && !n.__sep && /^[\s=+\-*⋅·()→,⊕]*$/.test(n.nodeValue) && n.nodeValue.length < 6) { pend.push(n); continue; }
+    flush();
+    if (n.nodeType === 1 && !BLOCK_TAGS.has(n.tagName) && !n.matches(SKIP_SEL) && HEB_RE.test(n.textContent)) processInline(n);
+  }
+  flush();
+}
+function fixBidi(root) {
+  if (!root) return;
+  const blocks = [root, ...root.querySelectorAll([...BLOCK_TAGS].join(","))].filter(b => !b.closest(SKIP_SEL));
+  for (const b of blocks) {
+    const hasText = [...b.childNodes].some(n => (n.nodeType === 3 && n.nodeValue.trim()) || (n.nodeType === 1 && !BLOCK_TAGS.has(n.tagName)));
+    if (!hasText) continue;
+    if (!HEB_RE.test(b.textContent)) { if (HAS_LAT.test(b.textContent) && /^(P|LI|DD|DT|TD|H[1-6]|SUMMARY)$/.test(b.tagName)) b.classList.add("ltrp"); continue; }
+    processInline(b);
+  }
+}
+let bidiQueued = false;
+new MutationObserver(() => { if (bidiQueued) return; bidiQueued = true; requestAnimationFrame(() => { bidiQueued = false; fixBidi(app); }); }).observe(app, { childList: true, subtree: true });
 
 /* ---------- router ---------- */
 function route() {
