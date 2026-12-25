@@ -607,7 +607,7 @@ function renderAnswer(q, ide) {
   let body = "";
   if (q.kind === "mc" || q.kind === "multi") {
     const sel = new Set(saved || []);
-    body = `<p class="crumb">${q.kind === "multi" ? "סמנו את כל התשובות הנכונות." : "בחרו תשובה אחת."}</p><div class="choices" id="choices">${q.options.map((o, i) =>
+    body = `<p class="crumb">${q.kind === "multi" ? "סמנו את כל התשובות הנכונות. כל תשובה נכונה שסימנתם מוסיפה חלק מהניקוד, וכל תשובה שגויה מורידה חלק, אבל הציון בשאלה לא יורד מתחת ל־0." : "בחרו תשובה אחת."}</p><div class="choices" id="choices">${q.options.map((o, i) =>
       `<label class="choice ${sel.has(i) ? "on" : ""}"><input type="${q.kind === "mc" ? "radio" : "checkbox"}" name="opt" value="${i}" ${sel.has(i) ? "checked" : ""} ${ro ? "disabled" : ""}><span class="lt">${HEB[i] || i + 1}.</span><span>${o}</span></label>`).join("")}</div>`;
   } else if (q.kind === "blanks") {
     body = q.blanks.map((b, i) => `<div class="field" id="f${i}"><label for="b${i}">${b.label || `(${i + 1})`}</label><input id="b${i}" class="mono" value="${esc((saved || [])[i] || "")}" autocomplete="off" ${ro ? "readonly" : ""}></div>`).join("");
@@ -658,7 +658,14 @@ function renderAnswer(q, ide) {
   if ($("peek")) $("peek").onclick = () => showSolutions(q, true);
 }
 function grade(q, v) {
-  if (q.kind === "mc" || q.kind === "multi") { const a = new Set(v), b = new Set(q.correct); return a.size === b.size && [...a].every(x => b.has(x)) ? 1 : 0; }
+  if (q.kind === "multi") {
+    // partial credit: each correct option chosen adds 1/(#correct), each wrong option chosen subtracts the same, never below 0
+    const a = new Set(v || []), b = new Set(q.correct);
+    const good = [...a].filter(x => b.has(x)).length, bad = a.size - good;
+    const f = (good - bad) / b.size;
+    return Math.max(0, Math.round(f * 1000) / 1000);
+  }
+  if (q.kind === "mc") { const a = new Set(v), b = new Set(q.correct); return a.size === b.size && [...a].every(x => b.has(x)) ? 1 : 0; }
   if (q.kind === "blanks") { const ok = q.blanks.filter((b, i) => matchOne(v[i], b.answer, b.alt, b.pattern)).length; return ok / q.blanks.length; }
   if (q.kind === "order") return q.order.length === v.length && q.order.every((x, i) => x === v[i]) ? 1 : 0;
   if (q.kind === "number") return matchOne(v, q.answer, q.alt, q.pattern) ? 1 : 0;
