@@ -854,13 +854,13 @@ function showStart(pref) {
     <div class="pick"><h3>איך לפתור?</h3><div class="opts">
       <button class="opt" data-m="practice" aria-pressed="${pick.m === "practice"}"><b>תרגול חופשי</b><span>עוברים בין שאלות כרצונך, מריצים טסטים, ופותחים את הפתרון בלחיצה מתי שרוצים.</span></button>
       <button class="opt" data-m="exam" aria-pressed="${pick.m === "exam"}"><b>מבחן מלא</b><span>כמו במבחן האמיתי: טיימר, דף העזר של הקורס, בשאלות קוד רק Precheck שבודק קומפילציה, וציון ופתרונות בסוף. מתחילים מדף נקי.</span>
-        <label class="mins">זמן: <input id="mins" type="number" min="10" max="300" step="5" value="${store.get("n2t:mins") || 180}" inputmode="numeric"> דקות</label></button>
+        <span class="mins" role="radiogroup" aria-label="זמן המבחן">${[[0, "שעתיים"], [25, "תוספת 25%: 2:30"], [50, "תוספת 50%: 3:00"]].map(([e, t]) => `<label class="ext"><input type="radio" name="ext" value="${e}"${(+store.get("n2t:ext") || 0) === e ? " checked" : ""}> ${t}</label>`).join("")}</span></button>
     </div></div>
     <div class="go2"><button class="btn go" id="begin">התחלה</button><a class="ghost" href="#/">חזרה לרשימת המבחנים</a></div></div>`;
   document.body.append(ov);
   ov.querySelector(".opts").addEventListener("click", ev => { const b = ev.target.closest(".opt"); if (!b || ev.target.id === "mins") return; pick.m = b.dataset.m; ov.querySelectorAll(".opt").forEach(x => x.setAttribute("aria-pressed", x === b)); });
   ov.querySelector("#begin").onclick = () => {
-    const mins = Math.max(5, +ov.querySelector("#mins").value || 180); store.set("n2t:mins", mins);
+    const ext = +(ov.querySelector('input[name="ext"]:checked')?.value || 0); store.set("n2t:ext", ext); const mins = 120 * (1 + ext / 100);
     ov.remove();
     if (pick.m === "exam") beginExam(mins); else { S.mode = "practice"; stopTimer(); renderExamShell(); }
   };
