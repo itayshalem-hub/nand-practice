@@ -283,11 +283,25 @@ async function openExam(id, n, params) {
   if (allInc) mode = "read";
   const fresh = !S || S.id !== id;
   S = { id, e, c, mode, n: n || (S && S.id === id ? S.n : e.questions[0].n), att };
-  if (!e.questions.find(q => q.n === S.n)) S.n = e.questions[0].n;
+  if (!(S.n === 0 && HAS_CHEAT) && !e.questions.find(q => q.n === S.n)) S.n = e.questions[0].n;
   document.title = `${examTitle(c)} · ${c.lecturer} · נאנד לתרגול`;
   renderExamShell();
   if (fresh && !n && !allInc && !(att && !att.done)) showStart();
   if (att && !att.done && mode === "exam") startTimer();
+}
+
+const HAS_CHEAT = typeof N2T_CHEAT === "string";
+function renderCheat() {
+  const first = qs()[0];
+  $("main").innerHTML = `<section class="sheet cheatsheet">
+      <div class="kicker"><span class="badge">דף עזר</span><span>הדף הרשמי של הקורס</span></div>
+      <h1>דף העזר של המבחן</h1>
+      <p class="note">זה דף העזר שמופיע במודל של הקורס תחת Exam Preparation (בשם Cheatsheet). השאלות במבחן מפנות אליו, למשל לשמות הפינים של השבבים ולגודל המסך. אפשר לחזור אליו בכל רגע מהלשונית "דף עזר" בתחילת שורת השאלות.</p>
+      ${N2T_CHEAT}
+    </section>
+    <div class="navq"><span></span><button class="btn" data-n="${first.n}">שאלה ${first.n} ←</button></div>`;
+  $("main").querySelector(".navq").addEventListener("click", ev => { const b = ev.target.closest("button[data-n]"); if (b) go(+b.dataset.n); });
+  renderCounts();
 }
 
 function ns() { return S.mode === "exam" || S.mode === "review" ? "x" : "p"; }
@@ -319,7 +333,7 @@ function renderExamShell() {
       <button id="mPractice" aria-pressed="${S.mode === "practice"}">תרגול חופשי</button>
       <button id="mExam" aria-pressed="${S.mode === "exam"}">מבחן מלא</button></div>`}`;
   app.innerHTML = header({ crumb: `<a href="#/" style="color:inherit">כל המבחנים</a> · ${esc(c.lecturer)} · <b>${esc(examTitle(c))}</b>`, right }) +
-    `<nav class="strip" id="qs" aria-label="שאלות המבחן">${qs().map(q => `<button style="--w:${Math.max(4, q.points || 6)}" data-n="${q.n}" title="${esc(q.topic)}"><b>${q.n}</b><small>${q.points != null ? q.points + " נק׳ · " : ""}${esc(badgeOf(q))}</small></button>`).join("")}</nav>
+    `<nav class="strip" id="qs" aria-label="שאלות המבחן">${HAS_CHEAT ? `<button class="refbtn" data-n="0" title="דף העזר של המבחן"><b>דף עזר</b><small>מהמבחן</small></button>` : ""}${qs().map(q => `<button style="--w:${Math.max(4, q.points || 6)}" data-n="${q.n}" title="${esc(q.topic)}"><b>${q.n}</b><small>${q.points != null ? q.points + " נק׳ · " : ""}${esc(badgeOf(q))}</small></button>`).join("")}</nav>
     <main id="main"></main>
     <div class="ovl" id="ovl"></div>
     <aside class="drawer" id="drawer" aria-label="כל השאלות" aria-hidden="true">
@@ -359,7 +373,7 @@ function renderCounts() {
 }
 
 function go(n) {
-  if (!qs().find(q => q.n === n)) return;
+  if (!(n === 0 && HAS_CHEAT) && !qs().find(q => q.n === n)) return;
   S.n = n;
   history.replaceState(null, "", `#/e/${S.id}/${n}`);
   renderQuestion();
@@ -385,6 +399,7 @@ function promptHtml(q) {
 }
 
 function renderQuestion() {
+  if (S.n === 0 && HAS_CHEAT) return renderCheat();
   const q = curQ();
   const main = $("main");
   const idx = qs().indexOf(q);
@@ -436,14 +451,11 @@ function afterSubmit(q, frac, okText) {
 }
 
 /* --- code questions --- */
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const EDOPT = { beh: (store.get("n2t:beh") ?? "1") === "1", live: store.get("n2t:live") === "1" };
+const JAVA_KW = "abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null".split(" ");
 const PAIRS = { "(": ")", "[": "]", "{": "}", '"': '"' }, CLOSERS = ")]}\"";
 /* basic word completion (under the auto-complete toggle) */
-const AC_WORDS = {
-  hdl: "CHIP IN OUT PARTS BUILTIN CLOCKED true false Nand Not And Or Xor Mux DMux Not16 And16 Or16 Mux16 Or8Way Mux4Way16 Mux8Way16 DMux4Way DMux8Way HalfAdder FullAdder Add16 Inc16 ALU Bit Register RAM8 RAM64 RAM512 RAM4K RAM16K PC DFF ARegister DRegister ROM32K Screen Keyboard Memory CPU in out sel load address inc reset zx nx zy ny no zr ng",
-  asm: "SP LCL ARG THIS THAT SCREEN KBD R0 R1 R2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 R13 R14 R15 AM AD MD AMD JGT JEQ JGE JLT JNE JLE JMP",
-  vm: KW.vm,
-  jack: KW.jack + " Math Memory Screen Output Keyboard String Array Sys multiply divide sqrt abs min max alloc deAlloc peek poke drawPixel drawLine drawRectangle drawCircle setColor clearScreen printString printInt printChar println backSpace moveCursor readInt readLine readChar keyPressed length charAt setCharAt appendChar eraseLastChar intValue setInt newLine doubleQuote dispose halt wait error",
-};
 function renderCode(q, ide) {
   const c = q.code, key = K(ns(), S.id, q.n, "ans");
   const starter = c.starter || "";
@@ -451,13 +463,18 @@ function renderCode(q, ide) {
   const vis = c.tests.filter(t => t.visible), hid = c.tests.filter(t => !t.visible);
   const extraFiles = Object.entries(c.extra || {}).filter(([n]) => n !== "Main" || q.lang !== "jack");
   ide.innerHTML = `
-    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<label class="chk ac" title="סגירת סוגריים ומרכאות והצעות להשלמת מילים"><input type="checkbox" id="ac" ${store.get("n2t:ac") === "1" ? "checked" : ""}> השלמה אוטומטית</label><button class="ghost" id="reset">איפוס התשובה</button>`}</div>
+    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<button class="ghost" id="edset" title="הגדרות העורך, כמו Cmd+, או Ctrl+, במבחן" aria-expanded="false">הגדרות עורך <kbd>${IS_MAC ? "⌘" : "Ctrl"},</kbd></button><button class="ghost" id="reset">איפוס התשובה</button>`}</div>
+    <div class="edset" id="edpanel" hidden><b>הגדרות העורך (כמו במבחן)</b>
+      <label class="chk"><input type="checkbox" id="opBeh" ${EDOPT.beh ? "checked" : ""}> Enable Behaviours (סגירת סוגריים ומרכאות)</label>
+      <label class="chk"><input type="checkbox" id="opLive" ${EDOPT.live ? "checked" : ""}> Enable Live Autocompletion (הצעות תוך כדי כתיבה)</label>
+      <small>גם בלי זה, Ctrl+רווח או Alt+רווח מציגים הצעות: מילות מפתח של Java ומילים שכבר כתובות בקוד.</small></div>
     <div class="code"><div class="gut" id="gut" aria-hidden="true">1</div><ul class="acpop" id="acpop" role="listbox" hidden></ul>
       <div class="wrap"><pre id="hl" aria-hidden="true"></pre><textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="קוד ${esc(LANG[q.lang])}" ${ro ? "readonly" : ""}></textarea></div></div>
     ${extraFiles.length ? `<details class="extra-files"><summary>קבצים נוספים שהשאלה נותנת (${extraFiles.map(([n]) => esc(n)).join(", ")})</summary>${extraFiles.map(([n, s]) => `<pre>${paint(s, q.lang)}</pre>`).join("")}</details>` : ""}
     <div class="act">
-      <button class="btn go" id="run">הרצת טסטים <kbd>Ctrl ↵</kbd></button>
-      ${ro ? "" : `<button class="btn" id="submit">${S.mode === "exam" ? "שמירת התשובה" : "הגשת השאלה"}</button>`}
+      ${S.mode === "exam" ? "" : `<button class="btn go" id="run">הרצת טסטים <kbd>Ctrl ↵</kbd></button>`}
+      ${ro ? "" : `<button class="btn" id="precheck" title="כמו Precheck במבחן: בודק רק שהקוד מתקמפל">Precheck</button>`}
+      ${ro ? "" : `<button class="btn${S.mode === "exam" ? " go" : ""}" id="submit">${S.mode === "exam" ? "הגשת תשובה" : "הגשת השאלה"}</button>`}
       ${S.mode === "exam" || !hid.length ? "" : `<label class="chk"><input type="checkbox" id="more"> גם ${hid.length} טסטים נוספים</label>`}
     </div>
     <div id="msg" role="status"></div>
@@ -475,9 +492,8 @@ function renderCode(q, ide) {
   const pop = $("acpop");
   let acList = [], acSel = 0, acStart = 0;
   const vocab = () => {
-    const set = new Set((AC_WORDS[q.lang] || "").split(" ").filter(Boolean));
-    const src = code.value + "\n" + extraFiles.map(([, t]) => t).join("\n");
-    for (const w of src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, " ").match(/[A-Za-z_$][\w$]{2,}/g) || []) set.add(w);
+    const set = new Set(JAVA_KW);
+    for (const w of code.value.match(/[A-Za-z_$][\w$]+/g) || []) set.add(w);
     return [...set];
   };
   const acHide = () => { pop.hidden = true; acList = []; };
@@ -488,16 +504,16 @@ function renderCode(q, ide) {
     acHide(); draw(); sync(); save(); code.focus();
   };
   const acDraw = () => { pop.innerHTML = acList.map((w, i) => `<li role="option" data-i="${i}" ${i === acSel ? 'aria-selected="true"' : ""}>${esc(w)}</li>`).join(""); };
-  const acShow = () => {
-    const on = $("ac") && $("ac").checked;
+  const acShow = forced => {
     const s0 = code.selectionStart;
-    if (!on || ro || s0 !== code.selectionEnd) return acHide();
+    if ((!forced && !EDOPT.live) || ro || s0 !== code.selectionEnd) return acHide();
     const before = code.value.slice(0, s0), m = before.match(/[A-Za-z_$][\w$]*$/);
-    if (!m || m[0].length < 2 || /[\w$]/.test(code.value[s0] || "") || /\/\/[^\n]*$/.test(before)) return acHide();
-    const pre = m[0], low = pre.toLowerCase();
-    const all = vocab().filter(w => w !== pre && w.toLowerCase().startsWith(low));
-    all.sort((a, b) => (b.startsWith(pre) - a.startsWith(pre)) || a.length - b.length || a.localeCompare(b));
-    acList = all.slice(0, 6);
+    if (!forced && (!m || /[\w$]/.test(code.value[s0] || "") || /\/\/[^\n]*$/.test(before))) return acHide();
+    const pre = m ? m[0] : "", low = pre.toLowerCase();
+    let seen = false;
+    const all = vocab().filter(w => { if (w === pre && !seen) { seen = true; return false; } return w.toLowerCase().startsWith(low); });
+    all.sort((a, b) => (b.startsWith(pre) - a.startsWith(pre)) || a.localeCompare(b));
+    acList = all.slice(0, 40);
     if (!acList.length) return acHide();
     acSel = 0; acStart = s0 - pre.length; acDraw();
     const cs = getComputedStyle(code), fs = parseFloat(cs.fontSize) || 15; let lh = parseFloat(cs.lineHeight) || 1.65; if (lh < 5) lh *= fs;
@@ -509,12 +525,14 @@ function renderCode(q, ide) {
     pop.style.top = (parseFloat(cs.paddingTop) + (line + 1) * lh - code.scrollTop + 2) + "px";
     pop.hidden = false;
   };
-  code.addEventListener("input", e => { if (e.inputType && !/^insert(Text|CompositionText)?$|^deleteContentBackward$/.test(e.inputType)) return acHide(); acShow(); });
+  code.addEventListener("input", e => { if (e.inputType && !/^insert(Text|CompositionText)?$|^deleteContentBackward$/.test(e.inputType)) return acHide(); if (!pop.hidden && !EDOPT.live) return acShow(true); acShow(false); });
   code.addEventListener("blur", () => setTimeout(acHide, 150));
   code.addEventListener("scroll", acHide);
   code.addEventListener("click", acHide);
   pop.addEventListener("pointerdown", e => { const li = e.target.closest("li"); if (li) { e.preventDefault(); acPick(+li.dataset.i); } });
   code.addEventListener("keydown", e => {
+    if (!ro && (e.code === "Space" || e.key === " ") && ((e.ctrlKey && !e.metaKey) || (e.altKey && !e.ctrlKey && !e.metaKey))) { e.preventDefault(); e.stopImmediatePropagation(); acShow(true); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key === ",") { e.preventDefault(); e.stopImmediatePropagation(); togglePanel(); return; }
     if (pop.hidden || !acList.length) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); acSel = (acSel + (e.key === "ArrowDown" ? 1 : acList.length - 1)) % acList.length; acDraw(); }
     else if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); acPick(acSel); }
@@ -525,7 +543,7 @@ function renderCode(q, ide) {
   code.addEventListener("keydown", e => {
     if (ro) return;
     if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); code.setRangeText("    ", code.selectionStart, code.selectionEnd, "end"); draw(); save(); }
-    const ac = $("ac") && $("ac").checked, s0 = code.selectionStart, s1 = code.selectionEnd, v = code.value;
+    const ac = EDOPT.beh, s0 = code.selectionStart, s1 = code.selectionEnd, v = code.value;
     const done = () => { e.preventDefault(); draw(); sync(); save(); };
     if (e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
       const line = v.slice(0, s0).split("\n").pop(), ind = line.match(/^\s*/)[0];
@@ -540,20 +558,46 @@ function renderCode(q, ide) {
       }
       if (e.key === "Backspace" && s0 === s1 && s0 > 0 && PAIRS[v[s0 - 1]] && PAIRS[v[s0 - 1]] === v[s0]) { code.setRangeText("", s0 - 1, s0 + 1, "start"); return done(); }
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); $("run").click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); ($("run") || $("precheck")).click(); }
   });
-  if ($("ac")) $("ac").onchange = e => { store.set("n2t:ac", e.target.checked ? "1" : "0"); if (!e.target.checked) acHide(); code.focus(); };
+  const panel = $("edpanel");
+  const togglePanel = on => { if (!panel) return; const show = on ?? panel.hidden; panel.hidden = !show; $("edset").setAttribute("aria-expanded", show); if (show) $("opLive").focus(); else code.focus(); };
+  if ($("edset")) $("edset").onclick = () => togglePanel();
+  if (panel) {
+    panel.addEventListener("keydown", e => { if (e.key === "Escape" || ((e.metaKey || e.ctrlKey) && e.key === ",")) { e.preventDefault(); togglePanel(false); } });
+    $("opBeh").onchange = e => { EDOPT.beh = e.target.checked; store.set("n2t:beh", EDOPT.beh ? "1" : "0"); };
+    $("opLive").onchange = e => { EDOPT.live = e.target.checked; store.set("n2t:live", EDOPT.live ? "1" : "0"); if (!EDOPT.live) acHide(); };
+  }
+  if ($("precheck")) $("precheck").onclick = () => precheck(q, code.value);
   if ($("reset")) $("reset").onclick = async () => { if (code.value !== starter && !(await ask("למחוק את התשובה ולחזור לשלד?", "מחיקה"))) return; code.value = starter; draw(); store.del(key); $("res").innerHTML = ""; msgBox($("msg"), ""); };
-  $("run").onclick = () => runTests(q, code.value, $("more") && $("more").checked ? c.tests : vis);
+  if ($("run")) $("run").onclick = () => runTests(q, code.value, $("more") && $("more").checked ? c.tests : vis);
   if ($("submit")) $("submit").onclick = async () => {
-    const out = await runTests(q, code.value, S.mode === "exam" ? vis : c.tests, true);
-    if (!out) { if (S.mode === "exam") { const r2 = await runTests(q, code.value, c.tests, false, true); saveState(q, 0); msgBox($("msg"), "התשובה נשמרה, אבל הקוד לא עבר קומפילציה.", "bad"); } else { saveState(q, 0); offerSolutions(q); } return; }
-    let frac;
-    if (S.mode === "exam") { const all = await runTests(q, code.value, c.tests, false, true); frac = all ? all.filter(x => x).length / c.tests.length : 0; $("res").innerHTML = ""; }
-    else frac = out.filter(x => x).length / out.length;
+    if (S.mode === "exam") {
+      const ok = await precheck(q, code.value, true);
+      const all = ok ? await runTests(q, code.value, c.tests, false, true) : null;
+      const frac = all ? all.filter(x => x).length / c.tests.length : 0;
+      saveState(q, frac, { n: c.tests.length });
+      return;
+    }
+    const out = await runTests(q, code.value, c.tests, true);
+    if (!out) { saveState(q, 0); offerSolutions(q); return; }
+    const frac = out.filter(x => x).length / out.length;
     saveState(q, frac, { n: c.tests.length });
     afterSubmit(q, frac, frac >= 1 ? `כל ${c.tests.length} הטסטים עברו` : `${Math.round(frac * c.tests.length)} מתוך ${c.tests.length} טסטים עברו`);
   };
+}
+
+/* Precheck, like the exam's CodeRunner: one "Compile" row, no behaviour tests */
+async function precheck(q, src, isSubmit) {
+  const box = $("res"), m = $("msg");
+  if (!window.N2T) { msgBox(m, "הסימולטור לא נטען. נסו לרענן את הדף.", "bad"); return false; }
+  msgBox(m, "בודק…"); box.innerHTML = "";
+  await new Promise(r => setTimeout(r, 20));
+  let r; try { r = await runOne(q, src, q.code.tests[0]); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+  const ok = !!(r && r.ok);
+  box.innerHTML = `<div class="pchk"><b>${isSubmit ? "התשובה נשמרה" : "Precheck only"}</b><table dir="ltr"><tr><th></th><th>Test case</th><th>Got</th></tr><tr class="${ok ? "ok" : "bad"}"><td>${ok ? "✓" : "✕"}</td><td>Compile</td><td>${ok ? "Your code has compiled successfully" : `<pre>${esc(r && r.error || "Compilation failed")}</pre>`}</td></tr></table></div>`;
+  msgBox(m, isSubmit ? (ok ? "התשובה נשמרה. כמו במבחן, רואים רק אם הקוד מתקמפל, והציון מופיע בסוף." : "התשובה נשמרה, אבל הקוד לא עבר קומפילציה.") : (ok ? "הקוד מתקמפל. כמו במבחן, Precheck לא מריץ טסטים." : "הקוד לא עבר קומפילציה."), ok ? "ok" : "bad");
+  return ok;
 }
 
 function cmpOut(log, t) {
@@ -803,13 +847,13 @@ function showStart(pref) {
   const ov = document.createElement("div"); ov.className = "start"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
   ov.innerHTML = `<div class="card">
     <div><div class="crumb">${esc(S.c.lecturer)}</div><h2>${esc(examTitle(S.c))}</h2></div>
-    <div class="facts"><span>${q.length} שאלות</span>${pts ? `<span>${pts} נקודות</span>` : ""}${q.some(x => x.sol?.lecturer) ? "<span>פתרונות מרצה</span>" : ""}${q.some(x => x.kind === "code") ? "<span>טסטים בסימולטור</span>" : ""}${S.c.scanned ? "<span>שאלות מתוך סריקה</span>" : ""}</div>
+    <div class="facts"><span>${q.length} שאלות</span>${pts ? `<span>${pts} נקודות</span>` : ""}${q.some(x => x.sol?.lecturer) ? "<span>פתרונות מרצה</span>" : ""}${q.some(x => x.kind === "code") ? "<span>טסטים בסימולטור</span>" : ""}${HAS_CHEAT ? "<span>דף עזר רשמי</span>" : ""}${S.c.scanned ? "<span>שאלות מתוך סריקה</span>" : ""}</div>
     <div class="prog"><h3>ההתקדמות שלך במבחן הזה</h3><div class="segs">${segs}</div>
       <p>${sub ? `הגשת ${sub} מתוך ${gq.length} שאלות (${Math.round(100 * sub / gq.length)}%), ${ok} מהן נכונות.` : "עוד לא הגשת אף שאלה במבחן הזה."}</p>
       <p>${hist.length ? `${hist.length >= 2 ? `עשית את המבחן הזה ${hist.length} פעמים במצב מבחן מלא. ` : ""}ציונים אחרונים: ${hist.slice(-3).map(h => `${Math.round(h.score)}/${h.max}`).join(", ")}` : "עוד לא עשית את המבחן הזה במצב מבחן מלא."}</p></div>
     <div class="pick"><h3>איך לפתור?</h3><div class="opts">
       <button class="opt" data-m="practice" aria-pressed="${pick.m === "practice"}"><b>תרגול חופשי</b><span>עוברים בין שאלות כרצונך, מריצים טסטים, ופותחים את הפתרון בלחיצה מתי שרוצים.</span></button>
-      <button class="opt" data-m="exam" aria-pressed="${pick.m === "exam"}"><b>מבחן מלא</b><span>כמו במבחן האמיתי: טיימר, רק הטסטים הבסיסיים, וציון ופתרונות בסוף. מתחילים מדף נקי.</span>
+      <button class="opt" data-m="exam" aria-pressed="${pick.m === "exam"}"><b>מבחן מלא</b><span>כמו במבחן האמיתי: טיימר, דף העזר של הקורס, בשאלות קוד רק Precheck שבודק קומפילציה, וציון ופתרונות בסוף. מתחילים מדף נקי.</span>
         <label class="mins">זמן: <input id="mins" type="number" min="10" max="300" step="5" value="${store.get("n2t:mins") || 180}" inputmode="numeric"> דקות</label></button>
     </div></div>
     <div class="go2"><button class="btn go" id="begin">התחלה</button><a class="ghost" href="#/">חזרה לרשימת המבחנים</a></div></div>`;
@@ -827,7 +871,7 @@ function beginExam(mins) {
   for (const k of store.keys(`n2t:x:${S.id}:`)) store.del(k);
   S.att = { start: Date.now(), mins, done: false };
   store.set(`n2t:att:${S.id}`, JSON.stringify(S.att));
-  S.mode = "exam"; S.n = qs()[0].n; renderExamShell(); startTimer();
+  S.mode = "exam"; S.n = HAS_CHEAT ? 0 : qs()[0].n; renderExamShell(); startTimer();
 }
 function startTimer() {
   stopTimer();
@@ -896,7 +940,7 @@ const LAT = "A-Za-z0-9\u00C0-\u024F";
 const SYM = "\u0300-\u036f\u00AF\u00B2\u00B3\u00B9\u2070-\u209F\u2190-\u21FF\u2200-\u22FF\u00B7\u00D7\u00AC\u2032";
 const LTR_RUN = new RegExp(`[${LAT}(\\[¬"'${SYM}][${LAT}${SYM}\\s()\\[\\]{}=+\\-*/<>!&|^~.,;:'"_@#$%?]*`, "g");
 const HAS_LAT = new RegExp(`[${LAT}]`);
-const SKIP_SEL = "table.tt2,textarea,input,button,select,pre,code,kbd,script,style,svg,math,.code,.ltr,.badge,.tab,[dir=ltr],.tt table,.io,.acpop,.gut";
+const SKIP_SEL = ".cheat,table.tt2,textarea,input,button,select,pre,code,kbd,script,style,svg,math,.code,.ltr,.badge,.tab,[dir=ltr],.tt table,.io,.acpop,.gut";
 const BLOCK_TAGS = new Set("P LI TD TH DD DT H1 H2 H3 H4 H5 H6 SUMMARY LABEL DIV SECTION ASIDE BLOCKQUOTE FIGCAPTION".split(" "));
 const INLINE_BOUNDARY = new Set("BR IMG TABLE UL OL PRE DETAILS".split(" "));
 const cnt = (str, c) => str.split(c).length - 1;

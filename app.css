@@ -330,3 +330,28 @@ table.tt2{border-collapse:separate;border-spacing:0;direction:ltr;margin:8px aut
 .sol .ltr.pill{font:500 .86em "JetBrains Mono",monospace;background:#fff;border:1px solid #cfe5dd;border-radius:6px;padding:0 6px;color:#16473c;white-space:nowrap}
 .sol .ltr.mth{font:italic 1.08em "Cambria Math","STIX Two Math","Latin Modern Math","Times New Roman",serif;white-space:nowrap}
 .sol .ltr.blk{background:#fff;border-color:#cfe5dd}
+/* reference sheet */
+.strip .refbtn{--w:6;background:var(--soft,#f3f4f6);font-weight:600}
+.cheatsheet .cheat{direction:ltr;text-align:left;margin-top:18px;font-size:14px;line-height:1.5}
+.cheat h2{font-size:22px;margin:0 0 8px}
+.cheat h3{font-size:17px;margin:22px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line,#ddd)}
+.cheat h4{font-size:15px;margin:14px 0 4px}
+.cheat ul{margin:4px 0 8px;padding-left:20px}
+.cheat li{margin:3px 0}
+.cheat code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.cheat .cs-note{list-style:none;margin-left:-20px;color:var(--muted,#555)}
+.cheat .cs-t{border-collapse:collapse;margin:6px 0 12px;display:block;overflow-x:auto;max-width:100%}
+.cheat .cs-t th,.cheat .cs-t td{border:1px solid var(--line,#ddd);padding:3px 8px;text-align:center;white-space:nowrap}
+.cheat .cs-t th{background:var(--soft,#f6f6f6)}
+.cheat .cs-end{font-weight:700;margin-top:18px}
+/* editor settings (like Ace's Cmd+, menu) and precheck */
+.edset{display:flex;flex-direction:column;gap:6px;padding:10px 12px;margin:6px 0;border:1px solid var(--line,#ddd);border-radius:10px;background:var(--soft,#f7f7f7);font-size:14px}
+.edset small{color:var(--muted,#666)}
+#edset kbd{font-size:11px}
+.acpop{max-height:13.5em;overflow-y:auto}
+.pchk{margin-top:8px}
+.pchk table{border-collapse:collapse;width:100%;font-size:14px;margin-top:4px}
+.pchk th,.pchk td{border:1px solid var(--line,#ddd);padding:6px 8px;text-align:left;vertical-align:top}
+.pchk tr.ok td:first-child{color:var(--ok,#1a7f37)}
+.pchk tr.bad td:first-child{color:var(--bad,#c62828)}
+.pchk pre{margin:0;white-space:pre-wrap;font-size:12.5px}
