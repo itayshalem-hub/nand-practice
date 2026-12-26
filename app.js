@@ -463,7 +463,7 @@ function renderCode(q, ide) {
   const vis = c.tests.filter(t => t.visible), hid = c.tests.filter(t => !t.visible);
   const extraFiles = Object.entries(c.extra || {}).filter(([n]) => n !== "Main" || q.lang !== "jack");
   ide.innerHTML = `
-    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<button class="ghost" id="edset" title="הגדרות העורך, כמו Cmd+, או Ctrl+, במבחן" aria-expanded="false">הגדרות עורך <kbd>${IS_MAC ? "⌘" : "Ctrl"},</kbd></button><button class="ghost" id="reset">איפוס התשובה</button>`}</div>
+    <div class="tabs"><span class="tab">${esc(c.file || (c.chip || c.name) + "." + q.lang)}</span><span class="sp"></span>${ro ? "" : `<button class="ghost" id="edset" title="הגדרות העורך, כמו Cmd+, או Ctrl+, במבחן" aria-expanded="false">הגדרות עורך</button><button class="ghost" id="reset">איפוס התשובה</button>`}</div>
     <div class="edset" id="edpanel" hidden><b>הגדרות העורך (כמו במבחן)</b>
       <label class="chk"><input type="checkbox" id="opBeh" ${EDOPT.beh ? "checked" : ""}> Enable Behaviours (סגירת סוגריים ומרכאות)</label>
       <label class="chk"><input type="checkbox" id="opLive" ${EDOPT.live ? "checked" : ""}> Enable Live Autocompletion (הצעות תוך כדי כתיבה)</label>
